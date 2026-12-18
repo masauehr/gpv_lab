@@ -1,0 +1,17 @@
+# データ本体（GRIB2・NetCDF）はコミットしない
+data/
+*.grib2
+*.grb2
+*.bin
+*.nc
+*.part
+
+# 主催者配布資料は再配布しない
+jmadata*
+*.zip
+
+# 環境・一時ファイル
+.DS_Store
+__pycache__/
+.ipynb_checkpoints/
+.env
