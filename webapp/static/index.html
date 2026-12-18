@@ -56,6 +56,7 @@
     <select id="source">
       <option value="local">ローカルのファイル</option>
       <option value="od">オンデマンド（公開データを必要な要素だけ取得）</option>
+      <option value="rish">京大RISHから取得（MSM・GSMなど。手元に保存）</option>
     </select>
     <div id="localBox">
       <label for="fileFilter">ファイル（名前で絞り込み）</label>
@@ -70,6 +71,19 @@
         <div><label for="odStep">予報時間</label><select id="odStep"></select></div>
       </div>
       <p class="note">選んだ要素だけを範囲取得します（1要素 0.3〜0.9 MB。ファイル全体は GFS で約 500 MB）。取得したものは保存され、2回目以降は通信しません。</p>
+    </div>
+    <div id="rishBox" class="hidden">
+      <div class="row">
+        <div><label for="rDate">日付（UTC）</label><input type="date" id="rDate"></div>
+        <div><label>&nbsp;</label><button type="button" id="rList">一覧を取得</button></div>
+      </div>
+      <label for="rFilter">絞り込み（例: MSM_GPV_Rjp_Lsurf / GSM_GPV_Rgl）</label>
+      <input type="text" id="rFilter" placeholder="MSM">
+      <select id="rFile" size="6"></select>
+      <p class="note" id="rInfo"></p>
+      <button type="button" id="rFetch" disabled>このファイルを取得する</button>
+      <progress id="rProg" class="hidden" max="100" value="0" style="width:100%"></progress>
+      <p class="note">京大RISHのアーカイブは<b>研究・教育目的</b>で、<b>再配布できません</b>。取得したファイルは手元（data/raw）にだけ保存します。1ファイル1GBまで・1時間10回まで・通勤時間帯（16:50〜19:30）は取得しません。</p>
     </div>
     <label for="elFilter">要素（名前で絞り込み）</label>
     <input type="text" id="elFilter" placeholder="例: 気温 / TMP / 500">
@@ -174,9 +188,71 @@ async function onOdModel() {
   setStatus("");
   if (cy.options.length && cy.value) loadCatalog();
 }
+/* 京大RISH: 一覧→サイズ確認→取得（裏で実行・経過を見る）→取得できたらローカルのファイルとして選ぶ */
+let RLIST = [], RPOLL = null;
+const post = (path, params) => fetch(path + "?" + new URLSearchParams(params), { method: "POST", headers: { "X-GPVLab": "1" } });
+const mb = (b) => (b / 1e6).toFixed(b >= 1e8 ? 0 : 1) + " MB";
+function rishParams() { return { date: $("rDate").value, name: $("rFile").value }; }
+function fillRish() {
+  const f = $("rFilter").value.trim().toLowerCase(), sel = $("rFile"), keep = sel.value;
+  sel.innerHTML = "";
+  RLIST.filter((x) => !f || x.name.toLowerCase().includes(f)).slice(0, 300)
+    .forEach((x) => sel.appendChild(opt(x.name, (x.downloaded ? "✓取得済み  " : "") + x.name)));
+  if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep; else if (sel.options.length) sel.selectedIndex = 0;
+  rishInfo();
+}
+async function rishList() {
+  setError(""); $("rInfo").textContent = "一覧を取得しています…";
+  try {
+    const j = await (await api("/api/rish/list", { date: $("rDate").value })).json();
+    RLIST = j.files; fillRish();
+    if (!RLIST.length) $("rInfo").textContent = j.message || "ファイルがありません";
+  } catch (e) { RLIST = []; fillRish(); $("rInfo").textContent = ""; setError("一覧を取得できません: " + e.message); }
+}
+async function rishInfo() {
+  $("rFetch").disabled = true;
+  if (!$("rFile").value) return;
+  try {
+    const i = await (await api("/api/rish/info", rishParams())).json();
+    const note = i.downloaded ? "取得済みです（そのまま使えます）" : (i.quiet ? "※いまは通勤時間帯のため取得できません" : "取得できます");
+    $("rInfo").textContent = `サイズ ${i.size ? mb(i.size) : "不明"}／空き ${mb(i.free_bytes)}。${note}`;
+    $("rFetch").disabled = i.downloaded ? false : i.quiet;
+    $("rFetch").textContent = i.downloaded ? "このファイルを使う" : "このファイルを取得する";
+    $("rFetch").dataset.size = i.size || 0; $("rFetch").dataset.downloaded = i.downloaded ? "1" : "";
+  } catch (e) { $("rInfo").textContent = "サイズを確認できません: " + e.message; }
+}
+async function rishUse(name) {            // 取得済みのファイルを、ローカルの一覧から選んで表示へ進む
+  FILES = (await (await api("/api/files")).json()).files;
+  $("source").value = "local"; onSource();
+  $("fileFilter").value = name; fillFiles();
+}
+async function rishFetch() {
+  const name = $("rFile").value;
+  if ($("rFetch").dataset.downloaded) return rishUse(name);
+  const size = Number($("rFetch").dataset.size);
+  if (!confirm(`${name}\n${size ? mb(size) : "サイズ不明"} を京大RISHから取得して data/raw に保存します。よろしいですか？`)) return;
+  setError("");
+  const r = await post("/api/rish/fetch", rishParams());
+  if (!r.ok) { let m = r.status + ""; try { m = (await r.json()).error; } catch (_) {} return setError("取得できません: " + m); }
+  $("rFetch").disabled = true; $("rProg").classList.remove("hidden");
+  clearInterval(RPOLL);
+  RPOLL = setInterval(async () => {
+    const st = await (await api("/api/rish/status")).json();
+    if (st.state === "running") {
+      $("rProg").value = st.size ? Math.min(100, st.done_bytes * 100 / st.size) : 0;
+      $("rInfo").textContent = `取得中… ${mb(st.done_bytes)}${st.size ? " / " + mb(st.size) : ""}`;
+    } else {
+      clearInterval(RPOLL); $("rProg").classList.add("hidden");
+      if (st.state === "done") { $("rInfo").textContent = "取得しました（検査済み）。表示に進みます"; rishUse(st.name); }
+      else { $("rInfo").textContent = ""; setError("取得に失敗: " + ((st.result && (st.result.problems || st.result.status)) || "不明")); rishList(); }
+    }
+  }, 1000);
+}
 function onSource() {
-  const od = $("source").value === "od";
-  $("localBox").classList.toggle("hidden", od); $("odBox").classList.toggle("hidden", !od);
+  const v = $("source").value, od = v === "od", rs = v === "rish";
+  $("localBox").classList.toggle("hidden", od || rs); $("odBox").classList.toggle("hidden", !od);
+  $("rishBox").classList.toggle("hidden", !rs);
+  if (rs) { if (!$("rDate").value) { const d = new Date(Date.now() - 2 * 86400000); $("rDate").value = d.toISOString().slice(0, 10); } return; }
   CAT = null; $("element").innerHTML = ""; $("vt").innerHTML = "";
   if (od) { if (!$("odModel").options.length) initOd(); else if ($("odCycle").value) loadCatalog(); }
   else if ($("file").value) loadCatalog();
@@ -332,6 +408,10 @@ async function place() {
 $("fileFilter").addEventListener("input", fillFiles);
 $("file").addEventListener("change", loadCatalog);
 $("source").addEventListener("change", onSource);
+$("rList").addEventListener("click", rishList);
+$("rFilter").addEventListener("input", fillRish);
+$("rFile").addEventListener("change", rishInfo);
+$("rFetch").addEventListener("click", rishFetch);
 $("odModel").addEventListener("change", onOdModel);
 $("odCycle").addEventListener("change", loadCatalog);
 $("odStep").addEventListener("change", loadCatalog);

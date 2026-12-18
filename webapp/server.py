@@ -6,17 +6,23 @@
 
 - 手元のGRIB2を pygrib・wgrib2 で読む。公開サーバー向けではない（127.0.0.1 のみで待ち受ける）。
 - オンデマンド（試作）: NOAA GFS・ECMWF IFS/AIFS を、必要な要素だけ範囲取得して使う（gpvtools/opendata.py）。
-  取得先は固定の公開バケット2つだけ。1要素 0.3〜0.9MB。`--no-opendata` で無効化、`--od-rate N` で IP別の取得回数（1時間あたり）を変更。
+  取得先は固定の公開バケット2つだけ。
+- 京大RISH（MSM・GSM など・研究/教育目的）の取得: 画面の「京大RISHから取得」。その日の索引に載るファイルだけを data/raw へ取る
+  （1ファイル1GBまで・空き5GB確保・1時間10回・通勤時間帯16:50〜19:30は取得しない・1件ずつ裏で実行）。`--no-rish` で無効。1要素 0.3〜0.9MB。`--no-opendata` で無効化、`--od-rate N` で IP別の取得回数（1時間あたり）を変更。
 - ファイルはパスでなく id で指定する（一覧に出たものしか読めない）。
 - pygrib・matplotlib は並行に使うと不安定なので、処理は1つずつ（ロック）。
 """
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import os
+import re
+import shutil
 import threading
 import time
+import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
@@ -24,6 +30,7 @@ from urllib.parse import parse_qs, quote, urlparse
 from gpvtools import areaquery as aq
 from gpvtools import areaplot as ap
 from gpvtools import opendata as od
+from gpvtools import rish
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = Path(__file__).resolve().parent / "static"
@@ -37,6 +44,55 @@ def default_data_dirs() -> list[Path]:
     if env:
         return [Path(p) for p in env.split(":") if p]
     return [ROOT / "data" / "raw", Path.home() / "WXBC" / "jmadata"]
+
+
+RAW_DIR = ROOT / "data" / "raw"
+RISH_NAME_RE = re.compile(r"^[A-Za-z0-9_.\-]+_grib2\.bin$")
+RISH_MAX_BYTES = 1_000_000_000            # 1ファイルの上限（これを超えるものは取らない）
+RISH_MIN_FREE = 5_000_000_000             # 取得後に空きを5GB以上残す
+QUIET_JST = ((16, 50), (19, 30))          # 通勤でMacのネットが切れる時間帯（この間は取得しない）
+
+
+def in_quiet_hours(now: dt.datetime | None = None) -> bool:
+    """JST の 16:50〜19:30 なら True（環境変数 GPVLAB_ALLOW_QUIET=1 で無効）。"""
+    if os.environ.get("GPVLAB_ALLOW_QUIET") == "1":
+        return False
+    now = now or dt.datetime.now(dt.timezone(dt.timedelta(hours=9)))
+    hm = (now.hour, now.minute)
+    return QUIET_JST[0] <= hm < QUIET_JST[1]
+
+
+class RishJob:
+    """京大RISHからの取得を1つずつ裏で行う（画面は経過を見に来る）。"""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.state = {"state": "idle"}
+
+    def snapshot(self) -> dict:
+        with self.lock:
+            st = dict(self.state)
+        if st.get("state") == "running":
+            part = RAW_DIR / (st["name"] + ".part")
+            st["done_bytes"] = part.stat().st_size if part.exists() else 0
+        return st
+
+    def start(self, url: str, name: str, size: int | None) -> bool:
+        with self.lock:
+            if self.state.get("state") == "running":
+                return False
+            self.state = {"state": "running", "name": name, "size": size, "started": time.time()}
+        threading.Thread(target=self._run, args=(url, name), daemon=True).start()
+        return True
+
+    def _run(self, url: str, name: str):
+        try:
+            rec = rish.fetch_file(url, RAW_DIR, manifest=RAW_DIR / "fetch_manifest.jsonl", sleep_sec=0)
+            st = {"state": "done" if rec["status"] in ("ok", "skip(既存)") else "error", "name": name, "result": rec}
+        except Exception as e:                  # 想定外。内容は画面に出す
+            st = {"state": "error", "name": name, "result": {"status": f"{type(e).__name__}: {e}"}}
+        with self.lock:
+            self.state = st
 
 
 class RateLimiter:
@@ -66,7 +122,10 @@ class ApiError(Exception):
 class Handler(BaseHTTPRequestHandler):
     data_dirs: list[Path] = []
     opendata = True
+    rish_enabled = True
     limiter = RateLimiter()
+    rish_limiter = RateLimiter(10)
+    rish_job = RishJob()
     server_version = "gpvlab/1"
 
     # ---- 共通
@@ -190,6 +249,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if u.path in ("/", "/index.html"):
                 return self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
+            if u.path.startswith("/api/rish/"):
+                return self._rish(u.path, "GET")
             if u.path.startswith("/api/"):
                 with LOCK:
                     return self._api(u.path)
@@ -200,6 +261,92 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": str(e)}, e.status)
         except Exception as e:                  # 想定外。内容は画面に出す（手元用のため）
             self._json({"error": f"{type(e).__name__}: {e}"}, 500)
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        self.query = parse_qs(u.query)
+        try:
+            # 他サイトのページから localhost へ送らせる攻撃（CSRF）を防ぐ: 独自ヘッダ必須（別オリジンはプリフライトで止まる）
+            if self.headers.get("X-GPVLab") != "1":
+                raise ApiError("不正な要求です", 403)
+            if u.path.startswith("/api/rish/"):
+                return self._rish(u.path, "POST")
+            raise ApiError("not found", 404)
+        except ApiError as e:
+            self._json({"error": str(e)}, e.status)
+        except Exception as e:
+            self._json({"error": f"{type(e).__name__}: {e}"}, 500)
+
+    # ---- 京大RISH（MSM・GSMなど）の一覧・取得
+    def _rish_date(self) -> dt.date:
+        try:
+            d = dt.date.fromisoformat(self._q("date"))
+        except ValueError:
+            raise ApiError("date は YYYY-MM-DD で指定してください")
+        today = dt.datetime.now(dt.timezone.utc).date()
+        if d > today or (today - d).days > 400:
+            raise ApiError("日付は直近400日以内（今日まで）で指定してください")
+        return d
+
+    def _rish_name(self, d: dt.date) -> str:
+        """ファイル名は、その日の索引に載っているものだけを受け付ける（任意のURLは取らない）。"""
+        name = self._q("name")
+        if not RISH_NAME_RE.match(name):
+            raise ApiError("ファイル名が不正です")
+        try:
+            names = rish.list_day(d)
+        except Exception as e:
+            raise ApiError(f"RISHの索引を読めませんでした（{type(e).__name__}）", 502)
+        if name not in names:
+            raise ApiError("その日の索引にないファイルです", 404)
+        return name
+
+    def _rish(self, path, method):
+        if not self.rish_enabled:
+            raise ApiError("RISHからの取得は無効です", 403)
+        if path == "/api/rish/list" and method == "GET":
+            d = self._rish_date()
+            try:
+                names = rish.list_day(d)
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    return self._json({"files": [], "message": "この日の索引はまだ公開されていないか、ありません"})
+                raise ApiError(f"RISHがエラーを返しました（HTTP {e.code}）", 502)
+            except Exception as e:
+                raise ApiError(f"RISHに接続できませんでした（{type(e).__name__}）", 502)
+            return self._json({"files": [{"name": n, "downloaded": (RAW_DIR / n).exists()} for n in names]})
+        if path == "/api/rish/info" and method == "GET":
+            d = self._rish_date(); name = self._rish_name(d)
+            try:
+                size = rish.head_size(rish.day_url(d) + name)
+            except Exception as e:
+                raise ApiError(f"サイズを確認できませんでした（{type(e).__name__}）", 502)
+            free = shutil.disk_usage(ROOT).free
+            return self._json({"name": name, "size": size, "downloaded": (RAW_DIR / name).exists(), "free_bytes": free,
+                               "quiet": in_quiet_hours(), "max_bytes": RISH_MAX_BYTES})
+        if path == "/api/rish/status" and method == "GET":
+            return self._json(self.rish_job.snapshot())
+        if path == "/api/rish/fetch" and method == "POST":
+            d = self._rish_date(); name = self._rish_name(d)
+            if (RAW_DIR / name).exists():
+                return self._json({"state": "done", "name": name, "result": {"status": "skip(既存)"}})
+            if in_quiet_hours():
+                raise ApiError("通勤時間帯（16:50〜19:30）はMacのネットが切れるため、取得しません。時間をずらしてください", 409)
+            url = rish.day_url(d) + name
+            try:
+                size = rish.head_size(url)
+            except Exception as e:
+                raise ApiError(f"サイズを確認できませんでした（{type(e).__name__}）", 502)
+            if size and size > RISH_MAX_BYTES:
+                raise ApiError(f"1ファイルの上限（{RISH_MAX_BYTES // 10**6} MB）を超えています（{size // 10**6} MB）", 400)
+            if size and shutil.disk_usage(ROOT).free - size < RISH_MIN_FREE:
+                raise ApiError("ディスクの空きが足りないため取得しません", 507)
+            if not self.rish_limiter.hit(self.client_address[0]):
+                raise ApiError("取得回数の上限に達しました（1時間に10回まで）。しばらく待ってください", 429)
+            if not self.rish_job.start(url, name, size):
+                raise ApiError("ほかのファイルを取得中です。終わるまでお待ちください", 409)
+            return self._json(self.rish_job.snapshot())
+        raise ApiError("not found", 404)
 
     def _api(self, path):
         if path == "/api/files":
@@ -276,9 +423,10 @@ class Handler(BaseHTTPRequestHandler):
         raise ApiError("not found", 404)
 
 
-def make_server(host="127.0.0.1", port=8797, data_dirs=None, opendata=True, od_rate=30) -> ThreadingHTTPServer:
+def make_server(host="127.0.0.1", port=8797, data_dirs=None, opendata=True, od_rate=30, rish_enabled=True) -> ThreadingHTTPServer:
     H = type("H", (Handler,), {"data_dirs": [Path(d) for d in (data_dirs or default_data_dirs())],
-                               "opendata": opendata, "limiter": RateLimiter(od_rate)})
+                               "opendata": opendata, "limiter": RateLimiter(od_rate),
+                               "rish_enabled": rish_enabled, "rish_limiter": RateLimiter(10), "rish_job": RishJob()})
     return ThreadingHTTPServer((host, port), H)
 
 
@@ -288,8 +436,9 @@ def main():
     ap_.add_argument("--data-dir", action="append", help="GRIB2を探すフォルダ（複数指定可。省略時は data/raw と ~/WXBC/jmadata）")
     ap_.add_argument("--no-opendata", action="store_true", help="オンデマンド取得（公開データの範囲取得）を無効にする")
     ap_.add_argument("--od-rate", type=int, default=30, help="IP別の、上流への取得を伴う要求の回数（1時間あたり）")
+    ap_.add_argument("--no-rish", action="store_true", help="京大RISHからの取得（MSM・GSMなど）を無効にする")
     a = ap_.parse_args()
-    srv = make_server(port=a.port, data_dirs=a.data_dir, opendata=not a.no_opendata, od_rate=a.od_rate)
+    srv = make_server(port=a.port, data_dirs=a.data_dir, opendata=not a.no_opendata, od_rate=a.od_rate, rish_enabled=not a.no_rish)
     print(f"http://127.0.0.1:{a.port}/  （終了は Ctrl+C）  データ: {', '.join(map(str, srv.RequestHandlerClass.data_dirs))}")
     try:
         srv.serve_forever()

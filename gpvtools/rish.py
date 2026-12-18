@@ -56,6 +56,14 @@ def list_day(date: dt.date, contains: str = "", base: str = BASE_URL, timeout: i
     return sorted(set(names))
 
 
+def head_size(url: str, timeout: int = 30) -> int | None:
+    """HEAD で Content-Length を調べる（取得前のサイズ確認用）。分からなければ None。"""
+    req = urllib.request.Request(url, headers=HEADERS, method="HEAD")
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        v = r.headers.get("Content-Length")
+    return int(v) if v else None
+
+
 def _sha256(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
