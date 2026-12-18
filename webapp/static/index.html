@@ -52,10 +52,27 @@
 <main>
   <section class="card" id="controls">
     <h2>1. データと領域を選ぶ</h2>
-    <label for="fileFilter">ファイル（名前で絞り込み）</label>
-    <input type="text" id="fileFilter" placeholder="例: MSM_GPV_Rjp_Lsurf">
-    <select id="file" size="1"></select>
-    <label for="element">要素</label>
+    <label for="source">データの取得元</label>
+    <select id="source">
+      <option value="local">ローカルのファイル</option>
+      <option value="od">オンデマンド（公開データを必要な要素だけ取得）</option>
+    </select>
+    <div id="localBox">
+      <label for="fileFilter">ファイル（名前で絞り込み）</label>
+      <input type="text" id="fileFilter" placeholder="例: MSM_GPV_Rjp_Lsurf">
+      <select id="file" size="1"></select>
+    </div>
+    <div id="odBox" class="hidden">
+      <label for="odModel">モデル</label>
+      <select id="odModel"></select>
+      <div class="row">
+        <div><label for="odCycle">初期時刻（UTC）</label><select id="odCycle"></select></div>
+        <div><label for="odStep">予報時間</label><select id="odStep"></select></div>
+      </div>
+      <p class="note">選んだ要素だけを範囲取得します（1要素 0.3〜0.9 MB。ファイル全体は GFS で約 500 MB）。取得したものは保存され、2回目以降は通信しません。</p>
+    </div>
+    <label for="elFilter">要素（名前で絞り込み）</label>
+    <input type="text" id="elFilter" placeholder="例: 気温 / TMP / 500">
     <select id="element"></select>
     <label for="vt">有効時刻</label>
     <select id="vt"></select>
@@ -80,6 +97,7 @@
     <div class="card">
       <div class="meta" id="meta"></div>
       <img id="img" alt="分布図と格子点値">
+      <p class="note" id="attribution"></p>
     </div>
     <div class="card" style="margin-top:14px">
       <h2>2. 領域の統計</h2>
@@ -128,6 +146,42 @@ function setError(t) { $("error").textContent = t || ""; }
 function opt(value, text) { const o = document.createElement("option"); o.value = value; o.textContent = text; return o; }
 
 /* ---------- ファイル・要素・時刻 ---------- */
+/* 取得元: ローカルのファイル or オンデマンド（od~モデル~サイクル~予報時間） */
+function currentFile() {
+  if ($("source").value === "od") return ["od", $("odModel").value, $("odCycle").value, $("odStep").value].join("~");
+  return $("file").value;
+}
+let OD = [];
+async function initOd() {
+  OD = (await (await api("/api/od/models")).json()).models;
+  if (!OD.length) { [...$("source").options].find((o) => o.value === "od").disabled = true; return; }
+  OD.forEach((m) => $("odModel").appendChild(opt(m.model, m.label)));
+  await onOdModel();
+}
+async function onOdModel() {
+  const m = OD.find((x) => x.model === $("odModel").value);
+  const st = $("odStep"); st.innerHTML = "";
+  m.steps.forEach((h) => st.appendChild(opt(h, `+${h}時間`)));
+  st.value = 6 in m.steps ? 6 : (m.steps.includes(6) ? 6 : m.steps[0]);
+  const cy = $("odCycle"); cy.innerHTML = ""; cy.appendChild(opt("", "確認中…"));
+  setStatus("公開済みの初期時刻を確認しています…"); setError("");
+  try {
+    const cycles = (await (await api("/api/od/cycles", { model: m.model })).json()).cycles;
+    cy.innerHTML = "";
+    cycles.forEach((c) => cy.appendChild(opt(c, `${c.slice(0, 4)}-${c.slice(4, 6)}-${c.slice(6, 8)} ${c.slice(8)}UTC`)));
+    if (!cycles.length) setError("公開済みの初期時刻が見つかりません");
+  } catch (e) { cy.innerHTML = ""; setError("初期時刻の確認に失敗: " + e.message); }
+  setStatus("");
+  if (cy.options.length && cy.value) loadCatalog();
+}
+function onSource() {
+  const od = $("source").value === "od";
+  $("localBox").classList.toggle("hidden", od); $("odBox").classList.toggle("hidden", !od);
+  CAT = null; $("element").innerHTML = ""; $("vt").innerHTML = "";
+  if (od) { if (!$("odModel").options.length) initOd(); else if ($("odCycle").value) loadCatalog(); }
+  else if ($("file").value) loadCatalog();
+}
+
 function fillFiles() {
   const f = $("fileFilter").value.trim().toLowerCase();
   const sel = $("file"), keep = sel.value;
@@ -141,20 +195,29 @@ function fillFiles() {
   if (sel.options.length) loadCatalog();
 }
 async function loadCatalog() {
-  const id = $("file").value;
-  if (!id) return;
+  const id = currentFile();
+  if (!id || id.endsWith("~")) return;
   setStatus("ファイルの中身を読んでいます…"); setError("");
   try {
     CAT = await (await api("/api/catalog", { file: id })).json();
   } catch (e) { setError("ファイル一覧の取得に失敗: " + e.message); setStatus(""); return; }
-  const el = $("element"); el.innerHTML = "";
-  CAT.elements.forEach((x, i) => el.appendChild(opt(i, x.label)));
-  const pref = CAT.elements.findIndex((x) => x.key === "d:tc");
-  el.value = pref >= 0 ? pref : 0;
-  fillTimes();
+  $("elFilter").value = "";
+  fillElements();
   setStatus(`初期値 ${CAT.init}UTC・${CAT.n_messages} メッセージ`);
 }
+function fillElements() {
+  const f = $("elFilter").value.trim().toLowerCase(), el = $("element"), keep = el.value;
+  el.innerHTML = "";
+  CAT.elements.forEach((x, i) => { if (!f || x.label.toLowerCase().includes(f) || x.key.toLowerCase().includes(f)) el.appendChild(opt(i, x.label)); });
+  if (keep && [...el.options].some((o) => o.value === keep)) el.value = keep;
+  else {
+    const pref = CAT.elements.findIndex((x) => x.key === "d:tc");
+    if (pref >= 0 && [...el.options].some((o) => o.value == pref)) el.value = pref;
+  }
+  if (el.options.length) fillTimes(); else $("vt").innerHTML = "";
+}
 function fillTimes() {
+  if (!$("element").options.length) return;
   const e = CAT.elements[$("element").value], sel = $("vt"), keep = sel.value;
   sel.innerHTML = "";
   e.vt_labels.forEach((v) => sel.appendChild(opt(v.vt, `${v.utc}（${v.jst}）` + (v.interval ? " ※平均/積算の区間の終わり" : ""))));
@@ -177,7 +240,7 @@ async function loadPresets() {
 }
 function query() {
   const e = CAT.elements[$("element").value];
-  return { file: $("file").value, key: e.key, vt: $("vt").value, ...currentBox(), cmap: $("cmap").value, step: $("step").value };
+  return { file: currentFile(), key: e.key, vt: $("vt").value, ...currentBox(), cmap: $("cmap").value, step: $("step").value };
 }
 
 /* ---------- 表示 ---------- */
@@ -232,6 +295,7 @@ async function show() {
     $("result").classList.remove("hidden");
     const m = a.meta;
     $("meta").textContent = `${m.element}  ／  有効時刻 ${m.valid_time_utc}（${m.valid_time_jst}）  ／  ${m.file}`;
+    $("attribution").textContent = m.source_and_license || "";
     renderStats(a); renderGrid(a);
     $("placeResult").textContent = "";
     $("img").src = "/api/image.png?" + new URLSearchParams(q);       // 画像は別リクエスト（時間がかかるため後から）
@@ -267,6 +331,11 @@ async function place() {
 /* ---------- 起動 ---------- */
 $("fileFilter").addEventListener("input", fillFiles);
 $("file").addEventListener("change", loadCatalog);
+$("source").addEventListener("change", onSource);
+$("odModel").addEventListener("change", onOdModel);
+$("odCycle").addEventListener("change", loadCatalog);
+$("odStep").addEventListener("change", loadCatalog);
+$("elFilter").addEventListener("input", () => { if (CAT) fillElements(); });
 $("element").addEventListener("change", fillTimes);
 $("go").addEventListener("click", show);
 $("csvLong").addEventListener("click", () => download("long"));

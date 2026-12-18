@@ -116,7 +116,7 @@ def element_catalog(path) -> dict:
         return _CATALOG_CACHE[key]
     inv = wgrib2_inventory(path)
     inv = inv[~inv["var"].map(is_hidden_var)]
-    inv = inv.assign(interval=inv["step"].str.contains("acc|ave"))
+    inv = inv.assign(interval=inv["step"].str.contains("acc|ave|min|max"))
     elements, have = [], {}
     for (var, level), g in inv.groupby(["var", "level"], sort=False):
         name, unit = ELEMENT_INFO.get(var, (var, ""))
@@ -302,7 +302,7 @@ def setup_matplotlib():
     plt.rcParams["axes.unicode_minus"] = False
 
 
-def render_png(fld: dict, box, title: str, cmap: str = "turbo", step=None) -> bytes:
+def render_png(fld: dict, box, title: str, cmap: str = "turbo", step=None, footer: str | None = None) -> bytes:
     """領域の分布図（左）と格子点値（右。色は全格子、数値は多ければ間引いて）を並べた PNG。
 
     step: 数値を書く間引き幅。None なら、画面の数値表と同じ幅（その格子数が MAX_IMAGE_LABELS 以下の場合）か、
@@ -323,6 +323,10 @@ def render_png(fld: dict, box, title: str, cmap: str = "turbo", step=None) -> by
     try:
         ap.plot_distribution(fld["la"], fld["lo"], fld["vals"], region, title, f"{fld['short']} [{unit}]" if unit else fld["short"],
                              cmap=cmap, fmt=fmt, fig=fig, label_step=k)
+        if footer:                                          # 出典・ライセンス（公開データでは必須）
+            import textwrap
+            fig.subplots_adjust(bottom=0.17)
+            fig.text(0.5, 0.01, textwrap.fill(footer, 120), ha="center", va="bottom", fontsize=8, color="#333")
         buf = io.BytesIO()
         fig.savefig(buf, format="png", dpi=100)
     finally:
@@ -332,14 +336,19 @@ def render_png(fld: dict, box, title: str, cmap: str = "turbo", step=None) -> by
 
 # ---------------------------------------------------------------- 位置の確認
 def placement(path, vt: str, box) -> dict:
-    """推定地形（PRMSL・PRES）と外部の陸地の相関で、領域の位置が正しいかを確かめる（地上要素のファイルのみ）。
-
-    領域が小さいと相関が計算できないので、縦横が MIN_PLACEMENT_CELLS 格子になるよう、中心をそのままに広げる。
-    """
+    """ファイル版: 推定地形（PRMSL・PRES）と外部の陸地の相関で、領域の位置が正しいかを確かめる（地上要素のファイルのみ）。"""
     cat = element_catalog(path)
     if not any(e["key"] == "d:zest" and vt in e["vts"] for e in cat["elements"]):
         return {"available": False, "message": "このファイル・時刻では推定地形高度（TMP・PRES・PRMSL）が作れないため、位置の確認はできません。"}
-    fld = extend_for_box(get_field(path, "d:zest", vt), box)
+    return placement_from_field(get_field(path, "d:zest", vt), box)
+
+
+def placement_from_field(zest_fld: dict, box) -> dict:
+    """推定地形の格子値（d:zest）から、領域の位置が外部の陸地とそろっているかを確かめる。
+
+    領域が小さいと相関が計算できないので、縦横が MIN_PLACEMENT_CELLS 格子になるよう、中心をそのままに広げる。
+    """
+    fld = extend_for_box(zest_fld, box)
     la, lo = fld["la"], fld["lo"]
     dlat, dlon = _spacing(la), _spacing(lo)
     w, e, s, n = box

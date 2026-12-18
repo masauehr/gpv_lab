@@ -32,7 +32,7 @@ def field_at(path, var: str, level: str, vt: str, allow_interval: bool = False):
 
     rows = find_messages(path, var, level)
     rows = rows[rows["vt"] == vt]
-    interval = rows["step"].str.contains("acc|ave")
+    interval = rows["step"].str.contains("acc|ave|min|max")
     rows = rows[~interval] if (not allow_interval or (~interval).any()) else rows
     if rows.empty:
         raise ValueError(f"{var}/{level} の有効時刻 {vt} が見つからない")

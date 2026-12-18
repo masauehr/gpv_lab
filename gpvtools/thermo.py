@@ -43,3 +43,9 @@ def terrain_height_est_m(t_k, pres_hpa, prmsl_hpa):
     絶対値の精度は求めない（陸と海・山と平地の違いが位置どおりに出るかを見る用途）。
     """
     return RD_OVER_G * t_k * np.log(prmsl_hpa / pres_hpa)
+
+
+def rh_from_dewpoint(t_k, td_k):
+    """気温 t_k[K]・露点 td_k[K] から相対湿度[%]（Bolton の飽和水蒸気圧の比。0〜100に収める）。"""
+    rh = 100.0 * saturation_vapor_pressure_hpa(np.asarray(td_k) - 273.15) / saturation_vapor_pressure_hpa(np.asarray(t_k) - 273.15)
+    return np.clip(rh, 0.0, 100.0)
