@@ -1,5 +1,5 @@
 # データ本体（GRIB2・NetCDF）はコミットしない
-data/
+/data/
 *.grib2
 *.grb2
 *.bin
