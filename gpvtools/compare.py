@@ -21,17 +21,18 @@ def classify_vt(step: str, wg_vt: str, pg_vt: str) -> str:
     """時刻の突き合わせ結果を分類する（純関数。テスト対象）。
 
     "一致" / "区間表記の違い" / "不一致"。
-    積算・平均など区間をもつ要素（例 "0-1 hour acc fcst"）は、wgrib2 の vt が区間の終わり、
+    積算・平均など区間をもつ要素（例 "0-1 hour acc fcst"、GSMの日積算 "0-1 day acc fcst"）は、wgrib2 の vt が区間の終わり、
     pygrib の validDate が区間の始まりになる。差が区間の長さに等しいときだけ「区間表記の違い」とする。
     """
     if wg_vt == pg_vt:
         return "一致"
     m = _INTERVAL.search(step or "")
-    if m and m.group(3) == "hour":
+    if m:
+        unit = {"min": "minutes", "hour": "hours", "day": "days"}[m.group(3)]
         length = int(m.group(2)) - int(m.group(1))
         a = pd.to_datetime(wg_vt, format="%Y%m%d%H")
         b = pd.to_datetime(pg_vt, format="%Y%m%d%H")
-        if a - b == pd.Timedelta(hours=length):
+        if a - b == pd.Timedelta(**{unit: length}):
             return "区間表記の違い"
     return "不一致"
 

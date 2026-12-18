@@ -34,6 +34,8 @@ class TestPure(unittest.TestCase):
         self.assertEqual(classify_vt("anl", "2026060100", "2026060100"), "一致")
         self.assertEqual(classify_vt("0-1 hour acc fcst", "2026060101", "2026060100"), "区間表記の違い")
         self.assertEqual(classify_vt("14-15 hour ave fcst", "2026060115", "2026060114"), "区間表記の違い")
+        self.assertEqual(classify_vt("0-1 day acc fcst", "2026060200", "2026060100"), "区間表記の違い")   # GSMの日積算
+        self.assertEqual(classify_vt("0-1 day acc fcst", "2026060112", "2026060100"), "不一致")
         self.assertEqual(classify_vt("2 hour fcst", "2026060102", "2026060101"), "不一致")   # 区間でないのにずれたら本物の不一致
         self.assertEqual(classify_vt("0-1 hour acc fcst", "2026060103", "2026060100"), "不一致")  # ずれが区間長と違う
 
