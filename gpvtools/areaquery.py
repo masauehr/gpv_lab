@@ -34,10 +34,11 @@ ELEMENT_INFO = {
     "TMAX": ("最高気温", "K"), "TMIN": ("最低気温", "K"),
 }
 
-# 計算で作る要素: key → (表示名, 単位, 必要な (要素, レベル) の一覧)
-_NEED = [("TMP", "1.5 m above ground"), ("RH", "1.5 m above ground"), ("PRES", "surface"), ("PRMSL", "mean sea level")]
+# 計算で作る要素: key → (表示名, 単位, 必要な (要素, レベル) の一覧)。レベル "NS" は地上気温の高さ（下の NS_LEVELS から自動で選ぶ）
+NS_LEVELS = ("1.5 m above ground", "2 m above ground")          # MSM は 1.5 m、GSM は 2 m
+_NEED = [("TMP", "NS"), ("RH", "NS"), ("PRES", "surface"), ("PRMSL", "mean sea level")]
 DERIVED = {
-    "d:tc": ("気温 1.5m [℃]（TMPを℃に換算）", "℃", [_NEED[0]]),
+    "d:tc": ("気温 [℃]（TMPを℃に換算）", "℃", [_NEED[0]]),
     "d:thetae": ("相当温位 [K]（気温・相対湿度・地上気圧から計算）", "K", [_NEED[0], _NEED[1], _NEED[2]]),
     "d:zest": ("推定地形高度 [m]（PRMSLとPRESから推定。目安）", "m", [_NEED[0], _NEED[2], _NEED[3]]),
 }
@@ -113,10 +114,14 @@ def element_catalog(path) -> dict:
                          "vts": sorted(g["vt"].unique().tolist())})
     have = {(e["var"], e["level"]): set(e["vts"]) for e in elements}
     for k, (label, unit, need) in DERIVED.items():
-        if all(n in have for n in need):
-            vts = sorted(set.intersection(*[have[n] for n in need]))
-            if vts:
-                elements.append({"key": k, "var": k, "level": "", "unit": unit, "label": label + "  ※計算", "vts": vts})
+        for ns in NS_LEVELS:                                       # 地上気温の高さを1.5 m → 2 m の順に試す
+            nd = [(v, ns if lv == "NS" else lv) for v, lv in need]
+            if all(n in have for n in nd):
+                vts = sorted(set.intersection(*[have[n] for n in nd]))
+                if vts:
+                    elements.append({"key": k, "var": k, "level": "", "unit": unit, "ns_level": ns,
+                                     "label": label + f"  ※計算（地上気温は {ns}）", "vts": vts})
+                    break
     init = inv["init"].iloc[0] if len(inv) else ""
     res = {"init": init, "n_messages": int(len(inv)), "elements": elements}
     _CATALOG_CACHE[key] = res
@@ -133,12 +138,13 @@ def get_field(path, key: str, vt: str) -> dict:
         return {"la": la, "lo": lo, "vals": vals, "label": f"{name}（{var}） {level}", "short": f"{name}（{var}）", "unit": unit}
     if key in DERIVED:
         label, unit, _ = DERIVED[key]
-        short = {"d:tc": "気温1.5m", "d:thetae": "相当温位", "d:zest": "推定地形高度"}[key]
-        la, lo, T = ap.field_at(path, "TMP", "1.5 m above ground", vt)[:3]
+        short = {"d:tc": "気温", "d:thetae": "相当温位", "d:zest": "推定地形高度"}[key]
+        ns = next(e["ns_level"] for e in element_catalog(path)["elements"] if e["key"] == key)
+        la, lo, T = ap.field_at(path, "TMP", ns, vt)[:3]
         if key == "d:tc":
             vals = T - 273.15
         elif key == "d:thetae":
-            RH = ap.field_at(path, "RH", "1.5 m above ground", vt)[2]
+            RH = ap.field_at(path, "RH", ns, vt)[2]
             PS = ap.field_at(path, "PRES", "surface", vt)[2]
             vals = thermo.theta_e_k(PS / 100, T, RH)
         else:
@@ -163,6 +169,29 @@ def parse_box(w, e, s, n) -> tuple[float, float, float, float]:
     if not (-90 <= s and n <= 90):
         raise ValueError("緯度は -90〜90 で指定してください")
     return w, e, s, n
+
+
+def extend_for_box(fld: dict, box) -> dict:
+    """全球データ（経度が 0〜360 表記）で、西経（負の経度）や 360 超の経度を含む領域を指定できるようにする。
+
+    経度の配列を複製して連続させる（例: -10〜10 → 350〜360 を -10〜0 として手前に付ける）。
+    表示・CSV の経度は、指定した表記（-10〜10）のまま出る。領域データ（日本周辺など）は何もしない。
+    """
+    lo = fld["lo"]
+    if lo.max() - lo.min() < 359.0:                 # 全球でない
+        return fld
+    w, e = box[0], box[1]
+    n_west = min(2, max(0, int(np.ceil((lo.min() - w) / 360.0))))      # 西側に何周ぶん足すか
+    n_east = min(2, max(0, int(np.ceil((e - lo.min() - 360.0) / 360.0))))   # 東側（経度360°は0°と同じ点なので、それを超えるときだけ）
+    if n_west == 0 and n_east == 0:
+        return fld
+    shifts = list(range(-n_west, n_east + 1))                          # 例: [-1, 0] → 経度-360 を手前に付ける
+    los = [lo + 360.0 * k for k in shifts]
+    vs = [fld["vals"]] * len(shifts)
+    out = dict(fld)
+    out["lo"] = np.concatenate(los)
+    out["vals"] = np.concatenate(vs, axis=1)
+    return out
 
 
 def region_arrays(fld: dict, box):
@@ -273,7 +302,7 @@ def placement(path, vt: str, box) -> dict:
     cat = element_catalog(path)
     if not any(e["key"] == "d:zest" and vt in e["vts"] for e in cat["elements"]):
         return {"available": False, "message": "このファイル・時刻では推定地形高度（TMP・PRES・PRMSL）が作れないため、位置の確認はできません。"}
-    fld = get_field(path, "d:zest", vt)
+    fld = extend_for_box(get_field(path, "d:zest", vt), box)
     la, lo = fld["la"], fld["lo"]
     dlat, dlon = _spacing(la), _spacing(lo)
     w, e, s, n = box

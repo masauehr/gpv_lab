@@ -75,6 +75,21 @@ class TestPure(unittest.TestCase):
         self.assertIsNone(v[1][1])
         json.dumps(v, allow_nan=False)                                  # NaN が残っていれば例外
 
+    def test_extend_for_box_wraps_global_longitude(self):
+        """全球（0〜360）で西経や360超を指定しても、半分に欠けず連続した経度・値になる。"""
+        lo = np.arange(0, 360, 0.5); la = np.array([1.0, 0.0])
+        f = {"la": la, "lo": lo, "vals": np.tile(lo, (2, 1)), "label": "x", "short": "x", "unit": ""}      # 値=経度
+        for box in [(-10, 10, 0, 1), (350, 370, 0, 1), (-190, -170, 0, 1), (170, 190, 0, 1), (10, 20, 0, 1)]:
+            lob, vb = aq.region_arrays(aq.extend_for_box(f, box), box)[1:]
+            self.assertTrue(np.all(np.diff(lob) > 0), box)
+            self.assertAlmostEqual(lob.min(), box[0]); self.assertAlmostEqual(lob.max(), box[1])
+            np.testing.assert_allclose(lob % 360, vb[0] % 360)           # 表示する経度と値の元の経度が対応
+        self.assertEqual(len(aq.region_arrays(aq.extend_for_box(f, (-10, 10, 0, 1)), (-10, 10, 0, 1))[1]), 41)   # 0°は重複しない
+
+    def test_extend_for_box_leaves_regional_grid(self):
+        f = {"la": np.array([1.0, 0.0]), "lo": np.arange(120, 150, 0.0625), "vals": np.zeros((2, 480)), "label": "", "short": "", "unit": ""}
+        self.assertIs(aq.extend_for_box(f, (-10, 10, 0, 1)), f)
+
     def test_list_files_only_grib_and_ids(self):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "a.bin").write_bytes(b"GRIB" + b"0" * 10)
@@ -128,6 +143,55 @@ class TestWithData(unittest.TestCase):
         self.assertTrue(r["available"])
         self.assertTrue(r["ok"])
         self.assertTrue(r["expanded"])                                   # 小さい領域は広げて計算する
+
+
+GSM = sorted((Path.home() / "projects/tenkizu/data_gsm").glob("*GSM_GPV_Rgl_FD0000_grib2.bin"))
+GSM = GSM[-1] if GSM else Path("/nonexistent")
+
+
+@unittest.skipUnless(GSM.exists(), "ローカルのGSM全球データが無い")
+class TestGsmGlobal(unittest.TestCase):
+    """GSM全球（0.5°と1.0°の格子が混在・経度0〜360・地上気温は2 m）での動作。"""
+
+    def setUp(self):
+        self.vt = GSM.name.split("_")[4][:10]
+
+    def test_derived_use_2m_level(self):
+        keys = {e["key"]: e for e in aq.element_catalog(GSM)["elements"]}
+        for k in ("d:tc", "d:thetae", "d:zest"):
+            self.assertEqual(keys[k]["ns_level"], "2 m above ground")
+        a = aq.get_field(GSM, "g:TMP|2 m above ground", self.vt); b = aq.get_field(GSM, "d:tc", self.vt)
+        np.testing.assert_allclose(b["vals"], a["vals"] - 273.15)
+
+    def test_mixed_grids_are_chosen_per_element(self):
+        """同じファイルでも、気圧面の 500 hPa は 0.5°、50 hPa は 1.0° の格子で読む。"""
+        for key, d in (("g:HGT|500 mb", 0.5), ("g:HGT|50 mb", 1.0)):
+            lab, lob, vb = aq.region_arrays(aq.get_field(GSM, key, self.vt), (130, 140, 30, 40))
+            self.assertAlmostEqual(aq.region_stats(lab, lob, vb)["dlat"], d)
+
+    def test_whole_globe_has_no_duplicate_meridian_and_renders(self):
+        """全球（0〜360）を指定しても、経度360°（=0°）の重複列が入らない。画像は幅ゼロに潰れず描ける。"""
+        box = (0, 360, -90, 90)
+        fld = aq.extend_for_box(aq.get_field(GSM, "d:tc", self.vt), box)
+        lab, lob, vb = aq.region_arrays(fld, box)
+        self.assertEqual((len(lab), len(lob)), (361, 720))
+        self.assertEqual(aq.render_png(fld, box, "全球")[:4], b"\x89PNG")
+
+    def test_dateline_region_renders(self):
+        box = (150, 210, -20, 40)
+        fld = aq.extend_for_box(aq.get_field(GSM, "d:tc", self.vt), box)
+        self.assertEqual(aq.render_png(fld, box, "日付変更線")[:4], b"\x89PNG")
+
+    def test_west_longitude_region_not_truncated(self):
+        box = (-10, 10, 40, 50)
+        fld = aq.extend_for_box(aq.get_field(GSM, "g:TMP|2 m above ground", self.vt), box)
+        lab, lob, vb = aq.region_arrays(fld, box)
+        self.assertEqual((len(lab), len(lob)), (21, 41))
+        self.assertAlmostEqual(lob.min(), -10.0)
+        # 西経の格子（-10〜-0.5）の値は、元の 350〜359.5 の値と同じ
+        orig = aq.get_field(GSM, "g:TMP|2 m above ground", self.vt)
+        j = int(np.argmin(np.abs(orig["la"] - lab[0]))); i = int(np.argmin(np.abs(orig["lo"] - 350.0)))
+        self.assertEqual(vb[0, 0], orig["vals"][j, i])
 
 
 @unittest.skipUnless(DATA.exists(), "ローカルのGPVデータが無い")

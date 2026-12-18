@@ -91,7 +91,7 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError("vt は YYYYMMDDHH（UTC）で指定してください")
         box = self._box()
         try:
-            fld = aq.get_field(path, key, vt)
+            fld = aq.extend_for_box(aq.get_field(path, key, vt), box)
             lab, lob, vb = aq.region_arrays(fld, box)
         except (ValueError, KeyError) as e:
             raise ApiError(str(e))

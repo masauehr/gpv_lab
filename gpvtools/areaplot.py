@@ -148,6 +148,26 @@ def _coast(ax, res="10m"):
     ax.coastlines(resolution=res, linewidth=0.9, color="k")
 
 
+def _axes_proj(box):
+    """領域の描画用の投影と、地図の範囲を設定する関数を返す。
+
+    経度が 180 を超える／-180 を下回る領域（全球の 0〜360 や日付変更線をまたぐ領域）は、cartopy が 360 を 0 に畳み込んで
+    幅ゼロになるので、領域の中心を中心経度にした投影で描く。データの座標は PlateCarree() のまま渡す。
+    """
+    import cartopy.crs as ccrs
+
+    plain = ccrs.PlateCarree()
+    if box[1] > 180 or box[0] < -180:
+        cl = (box[0] + box[1]) / 2.0
+        proj = ccrs.PlateCarree(central_longitude=cl)
+
+        def set_extent(ax, x0, x1, y0, y1):
+            # 全球のセル境界は中心から±180度をわずかに超える。超えると cartopy が畳み込んで幅がほぼ0になるので収める
+            ax.set_extent([max(x0 - cl, -180.0), min(x1 - cl, 180.0), y0, y1], crs=proj)
+        return proj, set_extent
+    return plain, lambda ax, x0, x1, y0, y1: ax.set_extent([x0, x1, y0, y1], crs=plain)
+
+
 def plot_distribution(la, lo, vals, region: dict, title: str, label: str, cmap="turbo", fmt="{:.1f}", levels=None, fig=None,
                       annotate=None):
     """左: 連続的な分布図（等値線塗り）、右: 格子点値（セルの色＋数値）。どちらも海岸線を重ねる。
@@ -163,10 +183,11 @@ def plot_distribution(la, lo, vals, region: dict, title: str, label: str, cmap="
     laz, loz, vz = crop(la, lo, vals, region["zoom"])
     vmin, vmax = np.nanmin(vb), np.nanmax(vb)
     fig = fig or plt.figure(figsize=(14, 6))
-    proj = ccrs.PlateCarree()
+    proj = ccrs.PlateCarree()                       # データの座標系
+    axproj, set_ext = _axes_proj(region["box"])
 
-    ax1 = fig.add_subplot(1, 2, 1, projection=proj)
-    ax1.set_extent([region["box"][0], region["box"][1], region["box"][2], region["box"][3]], crs=proj)
+    ax1 = fig.add_subplot(1, 2, 1, projection=axproj)
+    set_ext(ax1, region["box"][0], region["box"][1], region["box"][2], region["box"][3])
     cs = ax1.contourf(lob, lab, vb, levels=levels or 20, cmap=cmap, vmin=vmin, vmax=vmax, transform=proj)
     _coast(ax1)
     z = region["zoom"]
@@ -177,9 +198,9 @@ def plot_distribution(la, lo, vals, region: dict, title: str, label: str, cmap="
     fig.colorbar(cs, ax=ax1, shrink=0.8, label=label, pad=0.03)
     ax1.set_title("分布図（等値線塗り）")
 
-    ax2 = fig.add_subplot(1, 2, 2, projection=proj)
+    ax2 = fig.add_subplot(1, 2, 2, projection=axproj)
     ex, ey = _edges(loz), _edges(laz)
-    ax2.set_extent([ex.min(), ex.max(), ey.min(), ey.max()], crs=proj)     # 端のセルが半分切れないようセル境界に合わせる
+    set_ext(ax2, ex.min(), ex.max(), ey.min(), ey.max())     # 端のセルが半分切れないようセル境界に合わせる
     ax2.pcolormesh(_edges(loz), _edges(laz), vz, cmap=cmap, vmin=vmin, vmax=vmax, shading="flat", transform=proj)
     ncell = max(len(laz), len(loz))
     fs = max(5, min(9, 130 // ncell))
@@ -195,6 +216,7 @@ def plot_distribution(la, lo, vals, region: dict, title: str, label: str, cmap="
                      color="white" if (cmap in ("turbo", "viridis", "terrain") and (v - vmin) / rng < 0.25) else "black")
     _coast(ax2)
     gl2 = ax2.gridlines(draw_labels=True, linewidth=0.2); gl2.top_labels = False; gl2.right_labels = False
+    set_ext(ax2, ex.min(), ex.max(), ey.min(), ey.max())      # 描画後に範囲が変わることがある（全球など）ので、もう一度設定する
     ax2.set_title(f"格子点の値（{'色＋数値' if annotate else '色。格子が多いので数値は省略'}）  {len(laz)}×{len(loz)} 格子")
     fig.suptitle(title, fontsize=13)
     fig.tight_layout()
