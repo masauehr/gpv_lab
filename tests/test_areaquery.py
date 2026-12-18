@@ -153,6 +153,24 @@ class TestWithData(unittest.TestCase):
         with self.assertRaises(ValueError):
             aq.region_arrays(fld, (10.0, 11.0, 1.0, 2.0))
 
+    def test_left_map_extent_follows_data_not_requested_box(self):
+        """領域を『全域』にしても、地図（左）の範囲はデータのある範囲になり、右の格子点値と同じ範囲を描く。"""
+        import matplotlib; matplotlib.use("Agg", force=True)
+        import matplotlib.pyplot as plt
+        from gpvtools import areaplot as ap_
+        fld = aq.get_field(DATA, "d:tc", VT)
+        box = (0, 360, -90, 90)
+        lab, lob, _ = aq.region_arrays(fld, box)
+        fig = ap_.plot_distribution(fld["la"], fld["lo"], fld["vals"], {"box": box, "zoom": box}, "t", "l")
+        try:
+            e1, e2 = fig.axes[0].get_extent(), [a for a in fig.axes if a.get_title().startswith("格子点の値")][0].get_extent()
+        finally:
+            plt.close(fig)
+        for e in (e1, e2):
+            self.assertAlmostEqual(e[0], lob.min() - 0.03125, delta=0.01); self.assertAlmostEqual(e[1], lob.max() + 0.03125, delta=0.01)
+            self.assertAlmostEqual(e[2], lab.min() - 0.025, delta=0.01); self.assertAlmostEqual(e[3], lab.max() + 0.025, delta=0.01)
+        self.assertLess(e1[1] - e1[0], 40)                                # 世界(360度)ではない
+
     def test_render_png(self):
         fld = aq.get_field(DATA, "d:tc", VT)
         png = aq.render_png(fld, BOX, "テスト")

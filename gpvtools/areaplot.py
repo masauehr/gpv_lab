@@ -160,6 +160,18 @@ def thin_step(n_lat: int, n_lon: int, max_cells: int) -> int:
     return k
 
 
+def _half_spacing(x) -> float:
+    d = np.abs(np.diff(x))
+    return float(np.median(d)) / 2 if len(d) else 0.0
+
+
+def data_extent(lab, lob, box):
+    """指定領域とデータの範囲の重なり（セルの縁まで）。領域がデータより広い（全域など）ときは、データの範囲になる。"""
+    dx, dy = _half_spacing(lob), _half_spacing(lab)
+    return (max(box[0], float(lob.min()) - dx), min(box[1], float(lob.max()) + dx),
+            max(box[2], float(lab.min()) - dy), min(box[3], float(lab.max()) + dy))
+
+
 def _axes_proj(box):
     """領域の描画用の投影と、地図の範囲を設定する関数を返す。
 
@@ -198,10 +210,11 @@ def plot_distribution(la, lo, vals, region: dict, title: str, label: str, cmap="
     vmin, vmax = np.nanmin(vb), np.nanmax(vb)
     fig = fig or plt.figure(figsize=(14, 6))
     proj = ccrs.PlateCarree()                       # データの座標系
-    axproj, set_ext = _axes_proj(region["box"])
+    eff = data_extent(lab, lob, region["box"])      # 指定領域がデータより広くても、地図はデータのある範囲に合わせる
+    axproj, set_ext = _axes_proj(eff)
 
     ax1 = fig.add_subplot(1, 2, 1, projection=axproj)
-    set_ext(ax1, region["box"][0], region["box"][1], region["box"][2], region["box"][3])
+    set_ext(ax1, *eff)
     cs = ax1.contourf(lob, lab, vb, levels=levels or 20, cmap=cmap, vmin=vmin, vmax=vmax, transform=proj)
     _coast(ax1)
     z = region["zoom"]
