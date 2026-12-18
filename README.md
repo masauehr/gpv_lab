@@ -41,3 +41,4 @@
 
 - 2026-12-18 プロジェクト作成（Phase0: 方針md整備）
 - 2026-12-18 取得元を京大RISHに決定。pygrib と wgrib2 の読み比べを方法論に追記
+- 2026-12-18 読み比べ記録 #1（msm_wind_fetch の対応範囲・pygrib/wgrib2）を reports/ に追加

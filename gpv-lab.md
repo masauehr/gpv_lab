@@ -169,3 +169,4 @@ gpv_lab/
 
 - 2026-12-18 プロジェクト作成（Phase0: 方針md整備）
 - 2026-12-18 取得元を京大RISHに決定。pygrib（自分の手法）とwgrib2（WXBCの手法）の読み比べを方法論として追記
+- 2026-12-18 読み比べ記録 #1 を追加（[reports/2026-12-18_msm_wind_fetch_and_readers.md](reports/2026-12-18_msm_wind_fetch_and_readers.md)）
