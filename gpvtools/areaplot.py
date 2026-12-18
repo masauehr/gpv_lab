@@ -21,15 +21,19 @@ REGIONS = {
 }
 
 
-def field_at(path, var: str, level: str, vt: str):
+def field_at(path, var: str, level: str, vt: str, allow_interval: bool = False):
     """有効時刻 vt（'YYYYMMDDHH'）の要素を読む。戻り値: (緯度配列, 経度配列, 値[Nj,Ni], 行情報)。
 
-    積算・平均のメッセージ（acc/ave）は除く。値の並びはファイルのまま（GRIB2 は北→南）。
+    既定では積算・平均のメッセージ（acc/ave）は除く（pygrib と wgrib2 で時刻の基準が違うため）。
+    allow_interval=True なら含める。この場合 vt は wgrib2 の有効時刻＝区間の終わりで、
+    同じ時刻に瞬間値があればそちらを優先する。値の並びはファイルのまま（GRIB2 は北→南）。
     """
     import pygrib
 
     rows = find_messages(path, var, level)
-    rows = rows[(rows["vt"] == vt) & ~rows["step"].str.contains("acc|ave")]
+    rows = rows[rows["vt"] == vt]
+    interval = rows["step"].str.contains("acc|ave")
+    rows = rows[~interval] if (not allow_interval or (~interval).any()) else rows
     if rows.empty:
         raise ValueError(f"{var}/{level} の有効時刻 {vt} が見つからない")
     r = rows.iloc[0]

@@ -150,7 +150,7 @@ async function loadCatalog() {
 function fillTimes() {
   const e = CAT.elements[$("element").value], sel = $("vt"), keep = sel.value;
   sel.innerHTML = "";
-  e.vt_labels.forEach((v) => sel.appendChild(opt(v.vt, `${v.utc}（${v.jst}）`)));
+  e.vt_labels.forEach((v) => sel.appendChild(opt(v.vt, `${v.utc}（${v.jst}）` + (v.interval ? " ※平均/積算の区間の終わり" : ""))));
   if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
   else { const six = e.vts.find((v) => v.endsWith("06")); sel.value = six || e.vts[0]; }
 }

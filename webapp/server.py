@@ -128,7 +128,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/catalog":
             cat = aq.element_catalog(self._file())
             for e in cat["elements"]:
-                e["vt_labels"] = [aq.vt_labels(v) for v in e["vts"]]
+                iv = set(e.get("vt_interval", []))
+                e["vt_labels"] = [dict(aq.vt_labels(v), interval=(v in iv)) for v in e["vts"]]
             return self._json(cat)
         if path == "/api/area":
             p, key, vt, box, fld, (lab, lob, vb) = self._field_and_region()

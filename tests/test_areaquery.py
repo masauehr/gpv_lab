@@ -112,7 +112,13 @@ class TestWithData(unittest.TestCase):
         for k in ("d:tc", "d:thetae", "d:zest"):
             self.assertIn(k, keys)
         self.assertIn(VT, keys["d:tc"]["vts"])
-        self.assertFalse(any("acc" in str(e.get("level")) for e in cat["elements"]))
+
+    def test_msm_interval_elements_are_listed_with_marker(self):
+        """降水量(acc)・日射(ave)などの区間要素も一覧に出る。瞬間値と同じ時刻は瞬間値を優先する。"""
+        keys = {e["key"]: e for e in aq.element_catalog(DATA)["elements"]}
+        ap_ = next((e for k, e in keys.items() if e["var"] == "APCP"), None)
+        self.assertIsNotNone(ap_)
+        self.assertTrue(set(ap_["vt_interval"]) <= set(ap_["vts"]))
 
     def test_derived_tc_matches_tmp_minus_273_15(self):
         a = aq.get_field(DATA, "g:TMP|1.5 m above ground", VT)
@@ -147,6 +153,31 @@ class TestWithData(unittest.TestCase):
 
 GSM = sorted((Path.home() / "projects/tenkizu/data_gsm").glob("*GSM_GPV_Rgl_FD0000_grib2.bin"))
 GSM = GSM[-1] if GSM else Path("/nonexistent")
+
+
+MESH = sorted((Path.home() / "WXBC/jmadata/mmsd/hourly/tem").rglob("*Ggis1km_OSTAhourly_Ptt_grib2.bin"))
+MESH = MESH[0] if MESH else Path("/nonexistent")
+
+
+@unittest.skipUnless(MESH.exists(), "ローカルの面的統計(1kmメッシュ気温)データが無い")
+class TestMeshStatistics(unittest.TestCase):
+    """面的統計: 気温 tt は『平均(ave)』の区間要素。備考 rmk・誤差 err_tt は一覧に出さない。"""
+
+    def test_tt_listed_and_helpers_hidden(self):
+        cat = aq.element_catalog(MESH)
+        vars_ = {e["var"] for e in cat["elements"]}
+        self.assertIn("tt", vars_)
+        self.assertNotIn("rmk", vars_)
+        self.assertFalse(any(v.startswith("err_") for v in vars_))
+        tt = next(e for e in cat["elements"] if e["var"] == "tt")
+        self.assertEqual(tt["vt_interval"], tt["vts"])               # 瞬間値が無く、区間の終わりの時刻
+
+    def test_tt_values_are_plausible_kelvin_and_sparse_over_sea(self):
+        tt = next(e for e in aq.element_catalog(MESH)["elements"] if e["var"] == "tt")
+        fld = aq.get_field(MESH, tt["key"], tt["vts"][0])
+        v = fld["vals"][np.isfinite(fld["vals"])]
+        self.assertTrue(250 < v.min() and v.max() < 330)
+        self.assertLess(np.isfinite(fld["vals"]).mean(), 0.1)        # 陸上のみ（海は欠損）
 
 
 @unittest.skipUnless(GSM.exists(), "ローカルのGSM全球データが無い")

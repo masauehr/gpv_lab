@@ -31,7 +31,7 @@ ELEMENT_INFO = {
     "PRES": ("地上気圧", "Pa"), "PRMSL": ("海面更正気圧", "Pa"), "TCDC": ("全雲量", "%"), "LCDC": ("下層雲量", "%"),
     "MCDC": ("中層雲量", "%"), "HCDC": ("上層雲量", "%"), "APCP": ("降水量", "kg/m2"), "DSWRF": ("下向き短波放射", "W/m2"),
     "HGT": ("ジオポテンシャル高度", "gpm"), "VVEL": ("鉛直p速度", "Pa/s"), "DZDT": ("鉛直速度", "m/s"),
-    "TMAX": ("最高気温", "K"), "TMIN": ("最低気温", "K"),
+    "TMAX": ("最高気温", "K"), "TMIN": ("最低気温", "K"), "tt": ("気温", "K"),
 }
 
 # 計算で作る要素: key → (表示名, 単位, 必要な (要素, レベル) の一覧)。レベル "NS" は地上気温の高さ（下の NS_LEVELS から自動で選ぶ）
@@ -98,21 +98,33 @@ def vt_labels(vt: str) -> dict:
 _CATALOG_CACHE: dict = {}
 
 
+def is_hidden_var(var: str) -> bool:
+    """一覧に出さない補助的な要素（面的統計の備考 rmk・誤差 err_*。値が一定・目的の値でないため）。"""
+    return var == "rmk" or var.startswith("err_")
+
+
 def element_catalog(path) -> dict:
-    """ファイルにある要素の一覧。積算・平均（acc/ave）は有効時刻の意味が区間で紛らわしいので載せない。"""
+    """ファイルにある要素の一覧。
+
+    積算・平均（acc/ave）の要素も含める（面的統計の気温 tt など、主役の要素がこの形のため）。
+    その有効時刻は wgrib2 と同じ「区間の終わり」で、vt_interval に印を付ける（画面に注記する）。
+    """
     path = Path(path)
     key = (str(path), path.stat().st_mtime_ns)
     if key in _CATALOG_CACHE:
         return _CATALOG_CACHE[key]
     inv = wgrib2_inventory(path)
-    inv = inv[~inv["step"].str.contains("acc|ave")]
-    elements = []
+    inv = inv[~inv["var"].map(is_hidden_var)]
+    inv = inv.assign(interval=inv["step"].str.contains("acc|ave"))
+    elements, have = [], {}
     for (var, level), g in inv.groupby(["var", "level"], sort=False):
         name, unit = ELEMENT_INFO.get(var, (var, ""))
+        inst = set(g.loc[~g["interval"], "vt"])
+        only_interval = sorted(set(g.loc[g["interval"], "vt"]) - inst)      # 瞬間値が無く、区間の値だけの時刻
         elements.append({"key": f"g:{var}|{level}", "var": var, "level": level, "unit": unit,
                          "label": f"{name}（{var}） {level}" + (f" [{unit}]" if unit else ""),
-                         "vts": sorted(g["vt"].unique().tolist())})
-    have = {(e["var"], e["level"]): set(e["vts"]) for e in elements}
+                         "vts": sorted(inst | set(only_interval)), "vt_interval": only_interval})
+        have[(var, level)] = inst                                            # 計算要素の材料は瞬間値のみ
     for k, (label, unit, need) in DERIVED.items():
         for ns in NS_LEVELS:                                       # 地上気温の高さを1.5 m → 2 m の順に試す
             nd = [(v, ns if lv == "NS" else lv) for v, lv in need]
@@ -133,7 +145,7 @@ def get_field(path, key: str, vt: str) -> dict:
     """要素 key と有効時刻 vt の全域の格子値を読む。戻り値: la, lo, vals, label, unit（値の並びはファイルのまま＝北→南）。"""
     if key.startswith("g:"):
         var, level = key[2:].split("|", 1)
-        la, lo, vals, _ = ap.field_at(path, var, level, vt)
+        la, lo, vals, _ = ap.field_at(path, var, level, vt, allow_interval=True)
         name, unit = ELEMENT_INFO.get(var, (var, ""))
         return {"la": la, "lo": lo, "vals": vals, "label": f"{name}（{var}） {level}", "short": f"{name}（{var}）", "unit": unit}
     if key in DERIVED:
