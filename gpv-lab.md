@@ -183,7 +183,7 @@ gt.exercises.run_all(path)                   # 確認演習 E1〜E8
 ```
 
 Webアプリ（領域の数値を表示・画像確認・CSV）: `python -m webapp.server` → http://127.0.0.1:8795/。
-API: `/api/files`・`/api/catalog`・`/api/area`（JSON）・`/api/image.png`・`/api/csv?format=long|matrix&meta=1`・`/api/placement`。
+API（`step=auto|整数` で間引き幅、CSV は `thin=1` で間引き出力）: `/api/files`・`/api/catalog`・`/api/area`（JSON）・`/api/image.png`・`/api/csv?format=long|matrix&meta=1`・`/api/placement`。
 ファイルはパスでなく id で指定（一覧に出たものだけ読める）。pygrib・matplotlib を使うため処理は1つずつ（ロック）。公開サーバー向きではない。
 
 通しの手順は [notebooks/01_inspect_and_fetch.ipynb](notebooks/01_inspect_and_fetch.ipynb)。格子点の時系列・数値表と、緯度経度の指定で正しい格子を取れているかの確認演習は [notebooks/02_point_series_check.ipynb](notebooks/02_point_series_check.ipynb)（記録: [#5](reports/2026-12-18_point_check_exercises.md)）。
@@ -219,3 +219,4 @@ API: `/api/files`・`/api/catalog`・`/api/area`（JSON）・`/api/image.png`・
 - 2026-12-18 Webアプリ（webapp/・gpvtools/areaquery.py）を追加。03ノートブックの領域確認をブラウザから使えるようにし、指定領域の分布図・色付き数値表・統計・CSV（縦持ち/行列）・位置確認を提供。画面の表とCSVの一致、領域切り出しが全域配列の同位置と一致することをテストで確認（全49件）
 - 2026-12-18 Webアプリを GSM全球(Rgl)でも試験。①西経・0/360またぎの領域が半分に欠ける→経度配列を複製して連続させる `extend_for_box` ②全球(0〜360)・日付変更線をまたぐ画像が幅ゼロに潰れる→中心経度つき投影＋範囲を±180度に収める ③計算要素(気温℃・相当温位・推定地形)が GSM で出ない→地上気温の高さ(1.5 m=MSM/2 m=GSM)を自動選択。気圧面は500 hPa=0.5°・50 hPa=1.0°の格子を要素ごとに正しく切り替えることを確認。テスト全56件
 - 2026-12-18 Webアプリの要素一覧から平均/積算(ave/acc)の要素を除外していたため、面的統計の気温 tt が選べなかった→含めるよう修正（有効時刻は区間の終わり・画面に注記、同時刻に瞬間値があればそちらを優先）。値が一定の補助要素 rmk と誤差 err_* は一覧から外した。テスト全59件
+- 2026-12-18 Webアプリに間引き表示を追加。広い領域の数値表を省略せず、k格子おき（領域の北西の角から数える・格子点そのもの）に間引いて表示。統計は全格子、画像の色は全格子で描き数値のみ間引く。幅は自動（表2500・画像300格子以下）または手動。CSVは既定で全格子、`thin=1` で画面と同じ間引き。テスト全64件

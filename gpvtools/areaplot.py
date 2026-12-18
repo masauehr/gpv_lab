@@ -152,6 +152,14 @@ def _coast(ax, res="10m"):
     ax.coastlines(resolution=res, linewidth=0.9, color="k")
 
 
+def thin_step(n_lat: int, n_lon: int, max_cells: int) -> int:
+    """間引き幅 k（k 格子おき）。間引いた後の格子数 ceil(n_lat/k)×ceil(n_lon/k) が max_cells 以下になる最小の k。"""
+    k = 1
+    while -(-n_lat // k) * -(-n_lon // k) > max_cells:
+        k += 1
+    return k
+
+
 def _axes_proj(box):
     """領域の描画用の投影と、地図の範囲を設定する関数を返す。
 
@@ -173,12 +181,14 @@ def _axes_proj(box):
 
 
 def plot_distribution(la, lo, vals, region: dict, title: str, label: str, cmap="turbo", fmt="{:.1f}", levels=None, fig=None,
-                      annotate=None):
+                      annotate=None, label_step=None):
     """左: 連続的な分布図（等値線塗り）、右: 格子点値（セルの色＋数値）。どちらも海岸線を重ねる。
 
     region の box が左の範囲、zoom が右の範囲（セル数が多すぎると数値が読めないので小さく取る）。
     左の図には右の範囲を四角で示す（box と zoom が同じなら示さない）。
-    annotate: 右の図に数値を書くか。None なら格子が 300 個以下のときだけ書く（多いと読めない・重い）。
+    annotate: 右の図に数値を書くか。None なら書く。False なら書かない。
+    label_step: 数値を k 格子おきに書く（間引き。色は全格子を塗る。数値は格子点そのものの値で平均ではない）。
+        None なら、格子が 300 個以下は全部、多ければ 300 個以下になる幅で自動に間引く。
     """
     import cartopy.crs as ccrs
     import matplotlib.pyplot as plt
@@ -206,13 +216,16 @@ def plot_distribution(la, lo, vals, region: dict, title: str, label: str, cmap="
     ex, ey = _edges(loz), _edges(laz)
     set_ext(ax2, ex.min(), ex.max(), ey.min(), ey.max())     # 端のセルが半分切れないようセル境界に合わせる
     ax2.pcolormesh(_edges(loz), _edges(laz), vz, cmap=cmap, vmin=vmin, vmax=vmax, shading="flat", transform=proj)
-    ncell = max(len(laz), len(loz))
+    if annotate is None:
+        annotate = True
+    k = label_step or (1 if len(laz) * len(loz) <= 300 else thin_step(len(laz), len(loz), 300))
+    ncell = max(len(range(0, len(laz), k)), len(range(0, len(loz), k)))      # 数値を書く格子の縦横の多い方
     fs = max(5, min(9, 130 // ncell))
     rng = vmax - vmin if vmax > vmin else 1.0
-    if annotate is None:
-        annotate = ncell * min(len(laz), len(loz)) <= 300
-    for a, y in enumerate(laz if annotate else []):
-        for b, x in enumerate(loz):
+    for a in (range(0, len(laz), k) if annotate else []):
+        y = laz[a]
+        for b in range(0, len(loz), k):
+            x = loz[b]
             v = vz[a, b]
             if not np.isfinite(v):
                 continue
@@ -221,7 +234,7 @@ def plot_distribution(la, lo, vals, region: dict, title: str, label: str, cmap="
     _coast(ax2)
     gl2 = ax2.gridlines(draw_labels=True, linewidth=0.2); gl2.top_labels = False; gl2.right_labels = False
     set_ext(ax2, ex.min(), ex.max(), ey.min(), ey.max())      # 描画後に範囲が変わることがある（全球など）ので、もう一度設定する
-    ax2.set_title(f"格子点の値（{'色＋数値' if annotate else '色。格子が多いので数値は省略'}）  {len(laz)}×{len(loz)} 格子")
+    ax2.set_title(f"格子点の値（{('色＋数値' + (f'。数値は{k}格子おき' if k > 1 else '')) if annotate else '色のみ'}）  {len(laz)}×{len(loz)} 格子")
     fig.suptitle(title, fontsize=13)
     fig.tight_layout()
     return fig

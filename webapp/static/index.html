@@ -63,11 +63,17 @@
     <div class="row"><input type="number" step="any" id="w" placeholder="西（経度）"><input type="number" step="any" id="e" placeholder="東（経度）"></div>
     <div class="row" style="margin-top:6px"><input type="number" step="any" id="s" placeholder="南（緯度）"><input type="number" step="any" id="n" placeholder="北（緯度）"></div>
     <div class="presets" id="presets"></div>
+    <label for="step">間引き（数値表・画像の数値）</label>
+    <select id="step">
+      <option value="auto">自動（表は2500格子以下・画像は300格子以下）</option>
+      <option value="1">なし（全格子）</option><option value="2">2格子おき</option><option value="3">3格子おき</option>
+      <option value="5">5格子おき</option><option value="10">10格子おき</option><option value="20">20格子おき</option><option value="50">50格子おき</option>
+    </select>
     <label for="cmap">配色</label>
     <select id="cmap"><option>turbo</option><option>viridis</option><option>coolwarm</option><option>terrain</option><option>Blues</option><option>YlOrRd</option></select>
     <div class="actions"><button class="primary" id="go">表示</button><span id="status"></span></div>
     <div id="error"></div>
-    <p class="note">画像の数値は格子が300個以下のときだけ。数値表は2500個以下のときだけ出ます。その場合も CSV には全格子点が入ります。</p>
+    <p class="note">広い領域は、数値表・画像の数値を「k格子おき」に間引いて出します（格子点そのものの値で、平均ではありません）。統計と画像の色は全格子で計算・描画します。CSV は既定で全格子点です。</p>
   </section>
 
   <section id="result" class="hidden">
@@ -85,6 +91,7 @@
         <button id="csvLong">CSV（縦持ち: lat,lon,value）</button>
         <button id="csvMatrix">CSV（行列: 緯度×経度）</button>
         <label style="display:inline;margin:0"><input type="checkbox" id="csvMeta"> 先頭にメタ情報（# 行）を付ける</label>
+        <label style="display:inline;margin:0"><input type="checkbox" id="csvThin"> 画面と同じ間引きで出力</label>
       </div>
       <p class="note">縦持ちは1格子点が1行（北→南・西→東）。行列は下の表と同じ並びです。欠損は空欄。メタ情報付きは、読み込み側で <code>comment="#"</code> を指定してください（pandas の場合）。</p>
     </div>
@@ -170,7 +177,7 @@ async function loadPresets() {
 }
 function query() {
   const e = CAT.elements[$("element").value];
-  return { file: $("file").value, key: e.key, vt: $("vt").value, ...currentBox(), cmap: $("cmap").value };
+  return { file: $("file").value, key: e.key, vt: $("vt").value, ...currentBox(), cmap: $("cmap").value, step: $("step").value };
 }
 
 /* ---------- 表示 ---------- */
@@ -195,11 +202,12 @@ function renderStats(a) {
 function renderGrid(a) {
   const tbl = $("grid"); tbl.innerHTML = "";
   if (a.values_omitted || !a.values) {
-    $("gridnote").textContent = `格子が ${a.stats.n_cells} 個と多いので数値表は省略しました（CSV には全格子点が入ります）。領域を狭めると表示されます。`;
+    $("gridnote").textContent = `間引き後も格子が ${a.n_shown} 個と多いので数値表は省略しました。間引き幅を大きくするか領域を狭めてください（CSV には全格子点が入ります）。`;
     $("tablewrap").classList.add("hidden"); return;
   }
   $("tablewrap").classList.remove("hidden");
-  $("gridnote").textContent = "行＝緯度（北が上）、列＝経度。セルの色は領域内の最小〜最大に対応。";
+  $("gridnote").textContent = "行＝緯度（北が上）、列＝経度。セルの色は表示している値の最小〜最大に対応。" +
+    (a.step > 1 ? ` ※${a.step}格子おきに間引いて表示（領域 ${a.stats.n_lat}×${a.stats.n_lon} 格子のうち ${a.lat.length}×${a.lon.length}）。値は格子点そのもので、平均ではありません。統計は全格子で計算しています。` : "");
   const flat = a.values.flat().filter((v) => v !== null);
   const lo = Math.min(...flat), hi = Math.max(...flat), rng = hi > lo ? hi - lo : 1;
   const digits = Math.abs(hi) >= 100 ? 1 : 2;
@@ -235,7 +243,7 @@ async function show() {
 /* ---------- CSV・位置の確認 ---------- */
 function download(fmt) {
   if (!LAST) return;
-  const q = { ...LAST.q, format: fmt, meta: $("csvMeta").checked ? "1" : "0" };
+  const q = { ...LAST.q, format: fmt, meta: $("csvMeta").checked ? "1" : "0", thin: $("csvThin").checked ? "1" : "0" };
   location.href = "/api/csv?" + new URLSearchParams(q);
 }
 async function place() {

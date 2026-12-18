@@ -97,6 +97,19 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(str(e))
         return path, key, vt, box, fld, (lab, lob, vb)
 
+    def _step(self):
+        """間引き幅。省略・auto なら None（自動）。"""
+        v = self._q("step", "auto")
+        if v == "auto":
+            return None
+        try:
+            k = int(v)
+        except ValueError:
+            raise ApiError("step は auto か整数で指定してください")
+        if not 1 <= k <= 1000:
+            raise ApiError("step は 1〜1000 で指定してください")
+        return k
+
     def _meta(self, path, key, vt, box, fld):
         j = aq.vt_labels(vt)
         return {"file": path.name, "element": fld["label"], "unit": fld["unit"], "valid_time_utc": j["utc"],
@@ -133,12 +146,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(cat)
         if path == "/api/area":
             p, key, vt, box, fld, (lab, lob, vb) = self._field_and_region()
-            st = aq.region_stats(lab, lob, vb)
-            out = {"meta": self._meta(p, key, vt, box, fld), "stats": st, "lat": [float(x) for x in lab],
-                   "lon": [float(x) for x in lob], "values": None,
-                   "values_omitted": vb.size > aq.MAX_AREA_JSON_CELLS}
+            st = aq.region_stats(lab, lob, vb)                 # 統計は間引かず、領域の全格子で計算
+            k = aq.table_step(len(lab), len(lob), self._step())
+            tl, to, tv = aq.thin(lab, lob, vb, k)
+            out = {"meta": self._meta(p, key, vt, box, fld), "stats": st, "step": k, "n_shown": int(tv.size),
+                   "lat": [float(x) for x in tl], "lon": [float(x) for x in to], "values": None,
+                   "values_omitted": tv.size > aq.MAX_AREA_JSON_CELLS}
             if not out["values_omitted"]:
-                out["values"] = aq.to_json_values(vb)
+                out["values"] = aq.to_json_values(tv)
             return self._json(out)
         if path == "/api/image.png":
             p, key, vt, box, fld, _ = self._field_and_region()
@@ -147,13 +162,18 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError("cmap が不正です")
             j = aq.vt_labels(vt)
             title = f"{fld['label']}  有効時刻 {j['utc']}（{j['jst']}）"
-            return self._send(200, aq.render_png(fld, box, title, cmap), "image/png")
+            return self._send(200, aq.render_png(fld, box, title, cmap, self._step()), "image/png")
         if path == "/api/csv":
             p, key, vt, box, fld, (lab, lob, vb) = self._field_and_region()
             fmt = self._q("format", "long")
             if fmt not in ("long", "matrix"):
                 raise ApiError("format は long か matrix")
             meta = self._meta(p, key, vt, box, fld) if self._q("meta", "0") == "1" else None
+            if self._q("thin", "0") == "1":                    # 画面と同じ間引きで出す（既定は全格子）
+                k = aq.table_step(len(lab), len(lob), self._step())
+                lab, lob, vb = aq.thin(lab, lob, vb, k)
+                if meta is not None:
+                    meta["thinning"] = f"{k}格子おき（格子点そのものの値。平均ではない）"
             text = aq.to_csv(lab, lob, vb, fmt, meta)
             safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in key.replace("g:", "").replace("d:", "d_"))
             name = f"gpv_{safe}_{vt}_{fmt}.csv"

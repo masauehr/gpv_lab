@@ -86,6 +86,20 @@ class TestPure(unittest.TestCase):
             np.testing.assert_allclose(lob % 360, vb[0] % 360)           # 表示する経度と値の元の経度が対応
         self.assertEqual(len(aq.region_arrays(aq.extend_for_box(f, (-10, 10, 0, 1)), (-10, 10, 0, 1))[1]), 41)   # 0°は重複しない
 
+    def test_thin_step_and_thin(self):
+        from gpvtools import areaplot as ap_
+        self.assertEqual(ap_.thin_step(10, 10, 300), 1)
+        k = ap_.thin_step(505, 481, 2500)
+        self.assertLessEqual(-(-505 // k) * -(-481 // k), 2500)
+        self.assertGreater(-(-505 // (k - 1)) * -(-481 // (k - 1)), 2500)                 # 最小の幅になっている
+        lab, lob, vb = aq.thin(self.lab, self.lob, self.vb, 2)
+        np.testing.assert_array_equal(lab, [26.2, 26.0]); np.testing.assert_array_equal(lob, [127.0])
+        np.testing.assert_array_equal(vb, [[1.0], [5.0]])                                 # 北西の角から数える
+        with self.assertRaises(ValueError):
+            aq.thin(self.lab, self.lob, self.vb, 0)
+        self.assertEqual(aq.table_step(30, 30, None), 1)
+        self.assertEqual(aq.table_step(30, 30, 4), 4)
+
     def test_extend_for_box_leaves_regional_grid(self):
         f = {"la": np.array([1.0, 0.0]), "lo": np.arange(120, 150, 0.0625), "vals": np.zeros((2, 480)), "label": "", "short": "", "unit": ""}
         self.assertIs(aq.extend_for_box(f, (-10, 10, 0, 1)), f)
@@ -290,12 +304,50 @@ class TestServer(unittest.TestCase):
         st, _, js = self.get("/api/image.png?" + self.q + "&cmap=../../x")
         self.assertEqual(st, 400)
 
-    def test_big_region_omits_table_but_csv_has_all(self):
-        q = self.q.replace(f"w={BOX[0]}&e={BOX[1]}", "w=120&e=150").replace("s=26.05&n=26.65", "s=22&n=48")
-        _, _, a = self.get("/api/area?" + q)
+    BIG = "w=120&e=150&s=22&n=48"
+
+    def _big_q(self, extra=""):
+        return self.q.replace(f"w={BOX[0]}&e={BOX[1]}", "w=120&e=150").replace("s=26.05&n=26.65", "s=22&n=48") + extra
+
+    def test_big_region_is_thinned_automatically(self):
+        """広い領域は表を自動で間引く。間引いた値は、全格子の配列から k 個おきに取った値と一致する（平均ではない）。"""
+        _, _, a = self.get("/api/area?" + self._big_q())
+        k = a["step"]
+        self.assertGreater(k, 1)
+        self.assertFalse(a["values_omitted"])
+        self.assertLessEqual(a["n_shown"], aq.MAX_AREA_JSON_CELLS)
+        fld = aq.get_field(DATA, "d:tc", VT)
+        lab, lob, vb = aq.region_arrays(fld, (120, 150, 22, 48))
+        self.assertEqual(a["stats"]["n_cells"], vb.size)                                  # 統計は間引かず全格子
+        self.assertAlmostEqual(a["stats"]["mean"], float(np.nanmean(vb)), places=4)
+        np.testing.assert_allclose(a["lat"], lab[::k]); np.testing.assert_allclose(a["lon"], lob[::k])
+        np.testing.assert_allclose(np.array(a["values"], dtype=float), vb[::k, ::k], rtol=1e-6)
+
+    def test_step_one_on_big_region_omits_table_but_csv_has_all(self):
+        _, _, a = self.get("/api/area?" + self._big_q("&step=1"))
+        self.assertEqual(a["step"], 1)
         self.assertTrue(a["values_omitted"]); self.assertIsNone(a["values"])
-        _, _, body = self.get("/api/csv?" + q)
-        self.assertEqual(body.decode().count("\n"), a["stats"]["n_cells"] + 1)
+        _, _, body = self.get("/api/csv?" + self._big_q())
+        self.assertEqual(body.decode().count("\n"), a["stats"]["n_cells"] + 1)         # CSV は既定で全格子点
+
+    def test_csv_thin_option_matches_table(self):
+        _, _, a = self.get("/api/area?" + self._big_q("&step=10"))
+        _, _, body = self.get("/api/csv?" + self._big_q("&step=10&thin=1&meta=1"))
+        text = body.decode()
+        self.assertIn("# thinning: 10格子おき", text)
+        rows = list(csv.reader(l for l in text.splitlines() if not l.startswith("#")))[1:]
+        self.assertEqual(len(rows), a["n_shown"])
+        flat = [v for row in a["values"] for v in row]
+        np.testing.assert_allclose([float(r[2]) for r in rows], flat, rtol=1e-6)         # 画面の表と間引きCSVが同じ値
+
+    def test_step_validation(self):
+        for bad in ("0", "abc", "5000", "-1"):
+            st, _, js = self.get("/api/area?" + self.q + f"&step={bad}")
+            self.assertEqual(st, 400, bad)
+
+    def test_image_with_thinned_labels(self):
+        st, h, body = self.get("/api/image.png?" + self._big_q())
+        self.assertEqual((st, body[:4]), (200, b"\x89PNG"))
 
 
 if __name__ == "__main__":

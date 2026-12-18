@@ -43,7 +43,8 @@ DERIVED = {
     "d:zest": ("推定地形高度 [m]（PRMSLとPRESから推定。目安）", "m", [_NEED[0], _NEED[2], _NEED[3]]),
 }
 
-MAX_AREA_JSON_CELLS = 2500        # これを超える領域は、JSON に格子値の表を載せない（CSV・画像・統計は出る）
+MAX_AREA_JSON_CELLS = 2500        # 画面の数値表に載せる格子の上限。これを超える領域は、この数以下になるよう間引く
+MAX_IMAGE_LABELS = 300            # 画像に数値を書く格子の上限（超えたら間引く）
 MIN_PLACEMENT_CELLS = 20          # 位置の確認に必要な最小の格子数（縦横それぞれ。足りなければ領域を広げる）
 
 
@@ -236,6 +237,22 @@ def region_stats(lab, lob, vb) -> dict:
     return st
 
 
+def thin(lab, lob, vb, k: int):
+    """k 格子おきに取り出す（領域の北西の角から数える。格子点そのものの値で、平均ではない）。"""
+    if k < 1:
+        raise ValueError("間引き幅は1以上の整数")
+    return lab[::k], lob[::k], vb[::k, ::k]
+
+
+def table_step(n_lat: int, n_lon: int, step=None) -> int:
+    """数値表・CSV に使う間引き幅。step が None なら、表の上限(MAX_AREA_JSON_CELLS)に収まる最小の幅を自動で選ぶ。"""
+    if step is None:
+        return ap.thin_step(n_lat, n_lon, MAX_AREA_JSON_CELLS)
+    if int(step) < 1:
+        raise ValueError("間引き幅は1以上の整数")
+    return int(step)
+
+
 def to_json_values(vb):
     """NaN を None にした二重リスト（JSONに載せる用）。"""
     return [[(float(v) if np.isfinite(v) else None) for v in row] for row in vb]
@@ -285,8 +302,12 @@ def setup_matplotlib():
     plt.rcParams["axes.unicode_minus"] = False
 
 
-def render_png(fld: dict, box, title: str, cmap: str = "turbo") -> bytes:
-    """領域の分布図（左）と格子点値（右。格子が少なければ数値つき）を並べた PNG。"""
+def render_png(fld: dict, box, title: str, cmap: str = "turbo", step=None) -> bytes:
+    """領域の分布図（左）と格子点値（右。色は全格子、数値は多ければ間引いて）を並べた PNG。
+
+    step: 数値を書く間引き幅。None なら、画面の数値表と同じ幅（その格子数が MAX_IMAGE_LABELS 以下の場合）か、
+    多すぎるときは MAX_IMAGE_LABELS 以下になる幅を自動で選ぶ。
+    """
     setup_matplotlib()
     import matplotlib.pyplot as plt
 
@@ -294,10 +315,14 @@ def render_png(fld: dict, box, title: str, cmap: str = "turbo") -> bytes:
     unit = fld["unit"]
     vmax_abs = np.nanmax(np.abs(region_arrays(fld, box)[2]))
     fmt = "{:.0f}" if vmax_abs >= 1000 else ("{:.1f}" if vmax_abs >= 10 else "{:.2f}")
+    lab, lob, _ = region_arrays(fld, box)
+    k = table_step(len(lab), len(lob), step)
+    if -(-len(lab) // k) * -(-len(lob) // k) > MAX_IMAGE_LABELS:
+        k = ap.thin_step(len(lab), len(lob), MAX_IMAGE_LABELS)
     fig = plt.figure(figsize=(14, 6))
     try:
         ap.plot_distribution(fld["la"], fld["lo"], fld["vals"], region, title, f"{fld['short']} [{unit}]" if unit else fld["short"],
-                             cmap=cmap, fmt=fmt, fig=fig)
+                             cmap=cmap, fmt=fmt, fig=fig, label_step=k)
         buf = io.BytesIO()
         fig.savefig(buf, format="png", dpi=100)
     finally:
