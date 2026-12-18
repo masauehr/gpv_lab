@@ -1,6 +1,6 @@
 # gpv_lab — 数値予報GPVの中身を確認して確実に取得・可視化する
 
-最終更新: 2026-12-18 / 状態: Phase1（検査ツール gpvtools とノートブックを作成・初回実行済み）
+最終更新: 2026-12-18 / 状態: Phase1（検査ツール gpvtools とノートブック01〜03を作成・実行済み）
 
 ## 1. 目的
 
@@ -147,8 +147,11 @@ gpv_lab/
 │   ├── nc.py        #   NetCDF検査・GRIB2→NetCDF変換・変換後の突き合わせ
 │   ├── rish.py      #   京大RISHの索引・検査つき取得（標準ライブラリのみ）
 │   ├── point.py     #   緯度経度→格子点の選択（計算）・指定点の時系列・周囲の数値表
-│   └── exercises.py #   確認演習 E1〜E8（正しい格子を取れているか）
-├── notebooks/       # 01_inspect_and_fetch（確認しながら取得）・02_point_series_check（格子点の時系列と確認演習）
+│   ├── exercises.py #   確認演習 E1〜E8（正しい格子を取れているか）
+│   ├── thermo.py    #   相当温位・気圧からの地形高度の推定
+│   ├── areaplot.py  #   領域の分布図＋格子点値（色＋数値）・外部の陸地との位置確認
+│   └── pgutil.py    #   pygrib を読み切ってから閉じる（途中で閉じると後続の読み取りで異常終了するため）
+├── notebooks/       # 01_inspect_and_fetch（確認しながら取得）・02_point_series_check（格子点の時系列と確認演習）・03_area_distribution_check（領域の分布図と格子点値で位置を確認）
 ├── tests/           # 単体テスト（python -m unittest discover -s tests）
 ├── reports/         # 検査・読み比べの記録（md）
 └── data/            # 取得データ・変換結果・manifest（.gitignore。コミットしない）
@@ -204,3 +207,5 @@ gt.exercises.run_all(path)                   # 確認演習 E1〜E8
 - 2026-12-18 GSM全球(Rgl)を8地点・5ファイルで読み比べ（[reports/2026-12-18_rgl_compare.md](reports/2026-12-18_rgl_compare.md)）。1ファイル内の格子混在と最寄り点のタイに対応
 - 2026-12-18 格子点の時系列・数値表と確認演習（E1〜E8）を追加（[reports/2026-12-18_point_check_exercises.md](reports/2026-12-18_point_check_exercises.md)）。領域外でpygrib argminが端の値を返す点、タイで手法により選ぶ側が違う点などを演習化
 - 2026-12-18 京大RISHから実取得した 2026-12-17 のMSM地上で読み比べと確認演習をやり直し、全て合格（[#5 の5節](reports/2026-12-18_point_check_exercises.md)）。ONLINE=True の実取得を確認
+- 2026-12-18 領域の分布図と格子点値（色＋数値）を並べて位置を確かめるノートブック03を追加（[reports/2026-12-18_area_distribution_check.md](reports/2026-12-18_area_distribution_check.md)）。沖縄本島・関東〜中部山岳で気温・相当温位・推定地形を表示し、外部の陸地（Natural Earth）との相関で位置のずれを検出。誤読（緯度反転・経度/緯度ずれ）は不合格になることを確認
+- 2026-12-18 pygrib 2.1.6 は途中まで読んで閉じると後続の読み取りで異常終了することが分かり、読み切ってから閉じる `pgutil` に統一

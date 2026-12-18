@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from .nc import grib_to_netcdf
+from .pgutil import close_grib
 from .point import (RTOL, ATOL, distance_km, find_messages, grid_axes, nc_series, nearest_index,
                     series, value_argmin, value_formula, values_close, wgrib2_point)
 
@@ -48,7 +49,7 @@ def e1_on_grid(path) -> dict:
     km = distance_km(q[0], q[1], sel["lon_g"], sel["lat_g"])
     ok = (sel["j"], sel["i"]) == (j0, i0) and km < 1e-6 and values_close(vf, raw) \
         and values_close(w["val"], raw) and values_close(va, raw) and not (sel["tie_lat"] or sel["tie_lon"])
-    g.close()
+    close_grib(g)
     t = pd.DataFrame([{"方法": "計算", "lon": sel["lon_g"], "lat": sel["lat_g"], "値": vf},
                       {"方法": "wgrib2", "lon": w["lon_g"], "lat": w["lat_g"], "値": w["val"]},
                       {"方法": "pygrib argmin", "lon": cell_a[0], "lat": cell_a[1], "値": va}])
@@ -66,7 +67,7 @@ def e2_tie(path) -> dict:
     ok = sel["tie_lon"] and sorted(sel["cand_i"]) == [i0, i0 + 1] \
         and (values_close(w["val"], v0) or values_close(w["val"], v1)) \
         and (values_close(va, v0) or values_close(va, v1))
-    g.close()
+    close_grib(g)
     side = lambda x: "西側" if abs(x - lo[i0]) < 1e-6 else "東側"
     t = pd.DataFrame([{"方法": "計算(添字の小さい方)", "lon": sel["lon_g"], "値": vf, "側": side(sel["lon_g"])},
                       {"方法": "wgrib2", "lon": w["lon_g"], "値": w["val"], "側": side(w["lon_g"])},
@@ -88,7 +89,7 @@ def e3_lon_notation(path) -> dict:
                      "wgrib2": w["val"], "格子(wgrib2)": f"({w['lon_g']}, {w['lat_g']:.2f})"})
         ref = ref or (sel["j"], sel["i"], vf)
         ok &= (sel["j"], sel["i"]) == ref[:2] and values_close(vf, ref[2]) and values_close(w["val"], ref[2])
-    g.close()
+    close_grib(g)
     return {"no": "E3", "title": "経度の書き方を変える（西経・+360）", "ok": bool(ok), "table": pd.DataFrame(rows),
             "aim": "139.5°E は -220.5 や 499.5 と同じ地点。表記が違っても同じ格子点・同じ値になること",
             "detail": "経度の表記は 0〜360 と -180〜180 が混在する。取り込み時に格子の表記へそろえる"}
@@ -103,7 +104,7 @@ def e4_out_of_domain(path) -> dict:
                      "wgrib2": "欠損(領域外)" if w["undefined"] else w["val"],
                      "argmin の値": round(va, 3), "argmin が選んだ点": f"({cell_a[0]:.2f}E, {cell_a[1]:.2f}N)"})
         ok &= (not sel["in_domain"]) and np.isnan(vf) and w["undefined"] and np.isfinite(va)
-    g.close()
+    close_grib(g)
     return {"no": "E4", "title": "領域外の点を指定する", "ok": bool(ok), "table": pd.DataFrame(rows),
             "aim": "領域外は欠損として検知できること。素朴な argmin は端の格子点の値を黙って返す（誤りに気づけない）",
             "detail": "計算（in_domain）と wgrib2（欠損）は領域外を検知する。pygrib の argmin だけは値を返すので、"
@@ -133,7 +134,7 @@ def e5_netcdf_orientation(path) -> dict:
     wrong = not np.isclose(wrong_lat, ncs.attrs["lat_g"])
     half_lat = abs(la[1] - la[0]) / 2 + 1e-9
     near = abs(float(la[g_j]) - q[1]) <= half_lat and abs(float(nclat[n_j]) - q[1]) <= half_lat   # 選んだ緯度が指定に近い
-    g.close()
+    close_grib(g)
     t = pd.DataFrame([{"": "GRIB2", "緯度の並び": f"{la[0]:.2f} → {la[-1]:.2f}（北→南）", "選ばれた添字 j": g_j, "選ばれた緯度": round(float(la[g_j]), 4)},
                       {"": "NetCDF", "緯度の並び": f"{nclat[0]:.2f} → {nclat[-1]:.2f}（南→北）", "選ばれた添字 j": n_j, "選ばれた緯度": round(float(nclat[n_j]), 4)},
                       {"": "NetCDFにGRIB2の j を流用", "緯度の並び": "-", "選ばれた添字 j": g_j, "選ばれた緯度": round(wrong_lat, 4)}])
@@ -159,7 +160,7 @@ def e6_random_points(path, n: int = 10, seed: int = 0) -> dict:
         rows.append({"指定": f"({q[0]:.4f}, {q[1]:.4f})", "選ばれた格子": f"({sel['lon_g']:.4f}, {sel['lat_g']:.2f})",
                      "距離km": round(distance_km(q[0], q[1], sel["lon_g"], sel["lat_g"]), 2),
                      "半格子以内": half, "wgrib2と同じ格子": same_cell, "値一致": values_close(vf, w["val"]) and values_close(vf, va), "判定": "✅" if row_ok else "❌"})
-    g.close()
+    close_grib(g)
     return {"no": "E6", "title": f"ランダムな{n}点を一括照合", "ok": bool(ok), "table": pd.DataFrame(rows),
             "aim": "領域内の任意の点で、計算・wgrib2・pygrib が同じ格子点・同じ値を返し、指定点との差が半格子以内に収まる",
             "detail": f"乱数の種={seed}（再現できる）。タイになった点は除いて抽選"}
@@ -178,7 +179,7 @@ def e7_nearest_vs_bilinear(path) -> dict:
     tx = (q[0] - lo[ii]) / (lo[ii + 1] - lo[ii])
     cells = [v(jn, ii), v(jn, ii + 1), v(jn + 1, ii), v(jn + 1, ii + 1)]
     bil = (cells[0] * (1 - tx) + cells[1] * tx) * (1 - ty) + (cells[2] * (1 - tx) + cells[3] * tx) * ty
-    g.close()
+    close_grib(g)
     ok = any(values_close(vf, c) for c in cells) and min(cells) - 1e-6 <= bil <= max(cells) + 1e-6
     t = pd.DataFrame([{"方法": "最近傍（本ツール）", "値": round(vf, 3)}, {"方法": "双一次補間（4点）", "値": round(bil, 3)},
                       {"方法": "差", "値": round(vf - bil, 3)}])
@@ -202,7 +203,7 @@ def e8_global_two_grids(global_path) -> dict:
         rows.append({"要素": f"TMP {level}", "格子間隔(度)": f"{sel['dlat']}×{sel['dlon']}", "タイ": sel["tie_lon"] or sel["tie_lat"],
                      "計算の格子": f"({sel['lon_g']}, {sel['lat_g']})", "wgrib2の格子": f"({w['lon_g']}, {w['lat_g']})",
                      "pygrib argminの格子": f"({cell_a[0]}, {cell_a[1]})"})
-        g.close()
+        close_grib(g)
     s5, s7 = res["500 mb"][0], res["70 mb"][0]
     ok = s5["dlon"] == 0.5 and s7["dlon"] == 1.0 and (not (s5["tie_lon"] or s5["tie_lat"])) and (s7["tie_lon"] or s7["tie_lat"])
     return {"no": "E8", "title": "全球: 同じ点でも要素で格子が違う（0.5°と1.0°）", "ok": bool(ok), "table": pd.DataFrame(rows),

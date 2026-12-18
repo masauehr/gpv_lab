@@ -4,6 +4,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from .pgutil import close_grib
+
 
 def _grid_key(m):
     """格子が同じメッセージ同士で最寄り点の計算を使い回すためのキー。"""
@@ -45,5 +47,5 @@ def pygrib_inventory(path, lonlat: tuple[float, float] | None = None) -> pd.Data
             v = np.ma.filled(m.values[idx].astype("float64"), np.nan)
             rec.update(lon=float(lo[idx]), lat=float(la[idx]), val=float(v))
         rows.append(rec)
-    g.close()
+    close_grib(g)
     return pd.DataFrame(rows)

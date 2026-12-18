@@ -80,5 +80,26 @@ class TestExercises(unittest.TestCase):
         self.assertEqual(failed, [], f"失敗した演習: {failed}")
 
 
+@unittest.skipUnless(MSM_SURF.exists(), "ローカルのWXBCデータが無い")
+class TestPygribCloseRegression(unittest.TestCase):
+    """pygrib 2.1.6 は、途中まで読んで閉じた後に別の読み取りをするとプロセスが異常終了することがある。
+    gpvtools は読み切ってから閉じて回避している。異常終了はテストと同じプロセスでは捕まえられないので、
+    別プロセスで『途中まで読む処理 → 全件読む処理』を実行して、正常終了することを確かめる。"""
+
+    def test_partial_read_then_full_read_in_subprocess(self):
+        import subprocess
+        code = (
+            "import sys; sys.path.insert(0, %r)\n"
+            "import gpvtools as gt\n"
+            "gt.neighborhood(%r, 5, (139.5, 36.0))\n"            # message(n) で途中まで読む処理
+            "gt.series(%r, 'TMP', '1.5 m above ground', (139.5, 36.0))\n"
+            "t, s = gt.compare_grib2(%r, (139.5, 36.0))\n"         # 全件を読む処理
+            "assert s['count_match']\n"
+        ) % (str(Path(__file__).resolve().parent.parent), str(MSM_SURF), str(MSM_SURF), str(MSM_SURF))
+        for _ in range(3):
+            rc = subprocess.run([sys.executable, "-W", "ignore", "-c", code], capture_output=True, text=True)
+            self.assertEqual(rc.returncode, 0, rc.stderr[-400:])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -14,6 +14,7 @@ import re
 import numpy as np
 import pandas as pd
 
+from .pgutil import close_grib
 from .wg2 import parse_inventory_line, run_wgrib2, wgrib2_inventory
 
 TIE_TOL = 1e-6          # 距離の差が格子間隔のこの割合以下ならタイ
@@ -167,7 +168,7 @@ def series(path, var: str, level: str, lonlat) -> pd.DataFrame:
                     "val_formula": vf, "val_wgrib2": vw, "val_argmin": va,
                     "lon_g": sel["lon_g"], "lat_g": sel["lat_g"], "in_domain": sel["in_domain"], "tie": tie,
                     "agree": bool(tie or values_close(vf, vw))})
-    g.close()
+    close_grib(g)
     df = pd.DataFrame(out)
     df["time"] = pd.to_datetime(df["vt"], format="%Y%m%d%H")
     return df
@@ -191,7 +192,7 @@ def neighborhood(path, n: int, lonlat, half: int = 2):
     df = pd.DataFrame(vals, index=[round(float(x), 4) for x in la[j0:j1]],
                       columns=[round(float(x), 4) for x in lo[i0:i1]])
     df.index.name, df.columns.name = "緯度\\経度", None
-    g.close()
+    close_grib(g)
     return df, (sel["j"] - j0, sel["i"] - i0), sel
 
 
