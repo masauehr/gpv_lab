@@ -1,6 +1,6 @@
 # gpv_lab — 数値予報GPVの中身を確認して確実に取得・可視化する
 
-最終更新: 2026-12-18 / 状態: Phase0（方針整備・方法論確定）
+最終更新: 2026-12-18 / 状態: Phase1（検査ツール gpvtools とノートブックを作成・初回実行済み）
 
 ## 1. 目的
 
@@ -90,7 +90,7 @@ GPV単独で正しさは決まらないので、別系統の情報で裏を取�
 | MSM地上の日別NetCDF | `http://database.rish.kyoto-u.ac.jp/arch/jmadata/data/gpv/netcdf/MSM-S/YYYY/MMDD.nc` | 1ファイル=1日(UTC)・約140MB。tenkizu の `msm_wind_fetch.py` で利用中。NetCDFなのでGRIB比較の対象外 |
 
 - **GRIB2（original）を主対象**にする。pygrib と wgrib2 のどちらでも読めるため。
-- 掲載されているモデル・要素・ファイル名規則・公開タイミングは、Phase1で**実際にディレクトリを確認して記録**する（ここでは推測で書かない）【要確認】。
+- 掲載内容は2026-12-16分の索引で確認済み（GSM・MSM・GWM・CWM の計278ファイル。[reports/2026-12-18_tools_first_run.md](reports/2026-12-18_tools_first_run.md) の3節）。公開タイミング（初期値から何時間後か）は未確認【要確認】。
 - 利用条件（研究・教育目的）を守る。サーバー負荷に配慮し、間隔を空け、再取得を避ける。
 - ローカルの練習用として、WXBC配布の `~/WXBC/jmadata`（gsm・msm・mmsd・cps）も使える。ただし再配布不可。
 
@@ -128,27 +128,50 @@ GPV単独で正しさは決まらないので、別系統の情報で裏を取�
 | Phase | 内容 | 完了の目安 |
 |---|---|---|
 | 0 | 方針・WXBC比較・データ源整理（このmd） | md作成・GitHub公開 |
-| 1 | 中身の確認ツール: pygrib版・wgrib2版それぞれで、インベントリ・格子・時刻・単位・欠損を出し、**読み比べ表**を作る。RISHのディレクトリ構成・ファイル名規則も記録 | 数種類のGRIB2で両手法の結果を突き合わせ、一致/食い違いを一覧にできる |
+| 1 | 中身の確認ツール: pygrib版・wgrib2版それぞれで、インベントリ・格子・時刻・単位・欠損を出し、**読み比べ表**を作る。RISHのディレクトリ構成・ファイル名規則も記録 | **ツールとノートブックは作成済み（2026-12-18）**。残り: 気圧面・GSM・面的統計での読み比べ、全格子の統計比較 |
 | 2 | 確実な取得: RISHからの取得、`.part` 運用、マニフェスト、欠落・遅延・破損の検知 | 数日分を取得し、欠落があれば検知して報告する |
 | 3 | 可視化: 確認済みデータだけを図に（平面図・時系列・断面など） | 検査を通らないと作図しない仕組み |
 | 4 | 突き合わせ: 観測・解析値・公式図との照合、差の大きさの記録 | 照合レポート |
 
-## 6. 想定する構成
+## 6. 構成
 
 ```
 gpv_lab/
 ├── README.md        # 入口（このプロジェクトの概要）
 ├── gpv-lab.md       # 計画・方針・WXBC比較（このファイル）
-├── inspect/         # Phase1: 中身の確認ツール（pygrib版・wgrib2版・比較）
-├── fetch/           # Phase2: 取得ツール・マニフェスト
-├── plot/            # Phase3: 可視化
-├── reports/         # 検査・照合の記録（md）
-└── data/            # 取得データ（.gitignore。コミットしない）
+├── gpvtools/        # 検査・変換・取得の道具（Phase1）
+│   ├── detect.py    #   形式判定（先頭バイト）
+│   ├── wg2.py       #   wgrib2 でのインベントリ・格子
+│   ├── pg.py        #   pygrib でのインベントリ（pygrib は関数内で import）
+│   ├── compare.py   #   pygrib と wgrib2 の読み比べ
+│   ├── nc.py        #   NetCDF検査・GRIB2→NetCDF変換・変換後の突き合わせ
+│   └── rish.py      #   京大RISHの索引・検査つき取得（標準ライブラリのみ）
+├── notebooks/       # 01_inspect_and_fetch.ipynb（確認しながら取得する通し手順）
+├── tests/           # 単体テスト（python -m unittest discover -s tests）
+├── reports/         # 検査・読み比べの記録（md）
+└── data/            # 取得データ・変換結果・manifest（.gitignore。コミットしない）
 ```
 
+- フォルダ名を `inspect/` にしなかった理由: Python 標準の `inspect` モジュールを隠してしまうため。
 - Python は 4 スペースインデント・スネークケースのファイル名。
-- 実行環境: pygrib は `met_env_310`、wgrib2 は `~/WXBC/wgrib2/wgrib2`。xarray・cartopy などが両環境でそろうかは Phase1 着手時に確認して確定する（`wx311` に pygrib は入っていない）。
+- 実行環境: conda `met_env_310`（pygrib・xarray・cartopy・Jupyter が揃う。カーネル名 `met_env_310`）。wgrib2 は `~/WXBC/wgrib2/wgrib2`（環境変数 `GPVLAB_WGRIB2` でも指定可）。pygrib が無い環境（`wx311`）でも wgrib2 側の機能は動く。
 - wgrib2 は brew の netcdf に動的リンクしている。netcdf の更新・削除で起動しなくなるので注意（詳細は wxbc_challenge のマニュアル参照）。
+- WXBC の `wxbcgribx.py`（MIT）は取り込まず、同じ方式（`wgrib2 -match … -netcdf`）を自前で実装した。変更点: 不完全ファイルを残さない `.part` 方式、選択メッセージ数の記録、変換後の突き合わせ。
+
+### 使い方（概要）
+
+```python
+import gpvtools as gt
+gt.detect_format(path)                       # 形式
+gt.wgrib2_inventory(path, (139.5, 36.0))     # インベントリ＋最寄り点の値
+gt.compare_grib2(path, (139.5, 36.0))        # pygrib と wgrib2 の読み比べ
+gt.grib_to_netcdf(path, "out.nc", ":(UGRD|VGRD):10 m")   # NetCDF化
+gt.verify_netcdf_against_grib(path, "out.nc", (139.5, 36.0), ":(UGRD|VGRD):10 m")  # 変換の突き合わせ
+gt.inspect_netcdf("out.nc")                  # NetCDFの検査
+gt.list_day(date); gt.fetch_file(url, dest, manifest)   # RISH（検査つき取得）
+```
+
+通しの手順は [notebooks/01_inspect_and_fetch.ipynb](notebooks/01_inspect_and_fetch.ipynb)。
 
 ## 7. 注意
 
@@ -159,10 +182,10 @@ gpv_lab/
 
 ## 8. 未決事項
 
-- RISHの `original` に載っているモデル・要素・ファイル名規則・公開タイミング（Phase1で実地確認）
-- 最初に読み比べる対象のファイル種別（GSMの地上・気圧面など）
-- 一致の基準（値の許容差、欠損の扱い）の決め方
-- 実行環境を1つにまとめるか、pygrib用・wgrib2用で分けるか
+- RISH の公開タイミング（初期値から何時間後に載るか）
+- 次に読み比べる対象（気圧面 `L-pall`・GSM・面的統計）
+- 一致の基準（値の許容差。現状は相対 5e-5、wgrib2 の表示桁による）
+- 積算・平均の時刻基準（区間の終わりに揃える）を取得物の標準にするか
 - 可視化の形（静止画か、Webか）
 
 ## 履歴
@@ -170,3 +193,4 @@ gpv_lab/
 - 2026-12-18 プロジェクト作成（Phase0: 方針md整備）
 - 2026-12-18 取得元を京大RISHに決定。pygrib（自分の手法）とwgrib2（WXBCの手法）の読み比べを方法論として追記
 - 2026-12-18 読み比べ記録 #1 を追加（[reports/2026-12-18_msm_wind_fetch_and_readers.md](reports/2026-12-18_msm_wind_fetch_and_readers.md)）
+- 2026-12-18 検査ツール gpvtools・ノートブック 01_inspect_and_fetch を作成。初回実行の記録を [reports/2026-12-18_tools_first_run.md](reports/2026-12-18_tools_first_run.md) に追加
