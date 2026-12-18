@@ -37,12 +37,33 @@ def classify_vt(step: str, wg_vt: str, pg_vt: str) -> str:
     return "不一致"
 
 
+def _dist2(q, lon, lat):
+    """問い合わせ点 q=(経度,緯度) と格子点との距離の2乗（経度は周期360で最短側）。"""
+    dlon = ((lon - q[0] + 180.0) % 360.0) - 180.0
+    return dlon * dlon + (lat - q[1]) ** 2
+
+
+def classify_grid(q, wg_lonlat, pg_lonlat, tol: float = 1e-4) -> str:
+    """両手法が選んだ最寄り格子点の関係を分類する（純関数。テスト対象）。
+
+    "一致" / "タイ" / "不一致"。
+    問い合わせ点が格子点の中間にあると最寄りが2点になり（タイ）、wgrib2 と pygrib で
+    選ぶ側が違うことがある。両方の距離が等しいときだけ「タイ」とし、それ以外は不一致。
+    """
+    d = _dist2(q, wg_lonlat[0], wg_lonlat[1])
+    e = _dist2(q, pg_lonlat[0], pg_lonlat[1])
+    same_pt = abs(((wg_lonlat[0] - pg_lonlat[0] + 180.0) % 360.0) - 180.0) < tol and abs(wg_lonlat[1] - pg_lonlat[1]) < tol
+    if same_pt:
+        return "一致"
+    return "タイ" if abs(d - e) < 1e-6 else "不一致"
+
+
 def compare_grib2(path, lonlat: tuple[float, float]) -> tuple[pd.DataFrame, dict]:
     """同じGRIB2を両手法で読み、メッセージ順に突き合わせる。
 
     戻り値: (突き合わせ表, 要約dict)
     表の列: msg(wgrib2の副番号) / n(pygribの通し番号) / wg_var / pg_shortName / level表記 /
-            wg_vt / pg_vt / vt_kind / vt_ok / wg_val / pg_val / val_ok / grid_ok
+            wg_vt / pg_vt / vt_kind / vt_ok / wg_val / pg_val / val_ok / pg_grid / grid_kind / grid_ok
     要約: メッセージ数・時刻一致数・値一致数・不一致の一覧。
     メッセージ数が違うときは先頭から短い方に合わせて比べ、数の違いを要約に残す。
     """
@@ -64,7 +85,18 @@ def compare_grib2(path, lonlat: tuple[float, float]) -> tuple[pd.DataFrame, dict
     wv = t["wg_val"].where(t["wg_val"].abs() < 1e19)
     pv = t["pg_val"]
     t["val_ok"] = both_nan | (wv.isna() & pv.isna()) | np.isclose(wv, pv, rtol=RTOL, atol=ATOL)
-    t["grid_ok"] = (np.isclose(a["lon"], b["lon"], atol=1e-4) & np.isclose(a["lat"], b["lat"], atol=1e-4))
+    t["pg_grid"] = b["Ni"].astype(str) + "x" + b["Nj"].astype(str)
+    t["grid_kind"] = [classify_grid(lonlat, (wl, wa), (pl, pa)) for wl, wa, pl, pa in zip(a["lon"], a["lat"], b["lon"], b["lat"])]
+    t["grid_ok"] = t["grid_kind"] != "不一致"
+    # タイの行は、両手法が別の点を選んでいるので値が違って当然。wgrib2 が選んだ点そのものを
+    # pygrib で読み直して、値を比べる（点を揃えた上での突き合わせ）。
+    tie = t["grid_kind"] == "タイ"
+    if tie.any():
+        for (lo, la), idx in a[tie].groupby(["lon", "lat"]).groups.items():
+            pg2 = pygrib_inventory(path, (lo, la))
+            v2 = pg2.loc[list(idx), "val"]
+            t.loc[list(idx), "pg_val"] = v2.values
+            t.loc[list(idx), "val_ok"] = np.isclose(wv.loc[list(idx)], v2.values, rtol=RTOL, atol=ATOL)
     summary = {
         "wgrib2_messages": len(wg), "pygrib_messages": len(pg),
         "count_match": len(wg) == len(pg),
@@ -73,7 +105,10 @@ def compare_grib2(path, lonlat: tuple[float, float]) -> tuple[pd.DataFrame, dict
         "vt_interval_diff": int((t["vt_kind"] == "区間表記の違い").sum()),
         "vt_mismatch": int((t["vt_kind"] == "不一致").sum()),
         "val_match": int(t["val_ok"].sum()),
-        "grid_match": int(t["grid_ok"].sum()),
+        "grid_exact": int((t["grid_kind"] == "一致").sum()),
+        "grid_tie": int((t["grid_kind"] == "タイ").sum()),
+        "grid_mismatch": int((t["grid_kind"] == "不一致").sum()),
+        "grids": t["pg_grid"].value_counts().to_dict(),
         "mismatch": t.loc[~(t["vt_ok"] & t["val_ok"] & t["grid_ok"]), ["msg", "wg_var", "pg_shortName", "wg_step", "wg_vt", "pg_vt", "wg_val", "pg_val"]],
     }
     return t, summary

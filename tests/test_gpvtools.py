@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from gpvtools.compare import classify_vt
+from gpvtools.compare import classify_grid, classify_vt
 from gpvtools.detect import detect_format
 from gpvtools.nc import nc_varname
 from gpvtools.rish import day_url, parse_links
@@ -38,6 +38,13 @@ class TestPure(unittest.TestCase):
         self.assertEqual(classify_vt("0-1 day acc fcst", "2026060112", "2026060100"), "不一致")
         self.assertEqual(classify_vt("2 hour fcst", "2026060102", "2026060101"), "不一致")   # 区間でないのにずれたら本物の不一致
         self.assertEqual(classify_vt("0-1 hour acc fcst", "2026060103", "2026060100"), "不一致")  # ずれが区間長と違う
+
+    def test_classify_grid(self):
+        q = (139.5, 36.0)
+        self.assertEqual(classify_grid(q, (139.5, 36.0), (139.5, 36.0)), "一致")
+        self.assertEqual(classify_grid(q, (140.0, 36.0), (139.0, 36.0)), "タイ")      # 1度格子の中間
+        self.assertEqual(classify_grid(q, (140.0, 36.0), (138.0, 36.0)), "不一致")    # 距離が違う
+        self.assertEqual(classify_grid((0.0, 51.0), (359.0, 51.0), (1.0, 51.0)), "タイ")  # 経度0度をまたぐ
 
     def test_nc_varname(self):
         self.assertEqual(nc_varname("TMP", "1.5 m above ground"), "TMP_1D5maboveground")
