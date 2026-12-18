@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gpv_lab サンプル: 数値予報GPVの領域確認</title>
+<style>
+  body { font-family: -apple-system, "Hiragino Sans", sans-serif; margin: 0; background: #f4f5f7; color: #222; }
+  header { padding: 14px 20px; background: #fff; border-bottom: 1px solid #ddd; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  header p { margin: 0; font-size: 13px; color: #555; }
+  main { max-width: 1200px; margin: 0 auto; padding: 14px 20px 40px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; background: #fff; padding: 12px 14px; border: 1px solid #ddd; border-radius: 8px; }
+  .controls label { font-size: 12px; color: #555; display: block; margin-bottom: 3px; }
+  select, button { font-size: 14px; padding: 5px 8px; }
+  .card { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 12px; margin-top: 12px; }
+  img { max-width: 100%; height: auto; display: block; }
+  .stats { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; margin: 0 0 8px; }
+  .stats b { font-weight: 600; }
+  table { border-collapse: collapse; font-size: 12px; }
+  td, th { border: 1px solid #fff; padding: 3px 6px; text-align: right; min-width: 40px; }
+  th { background: #eee; font-weight: 500; }
+  .scroll { overflow: auto; max-height: 460px; }
+  .note { font-size: 12px; color: #555; line-height: 1.6; }
+  .tag { display: inline-block; background: #fff3cd; border: 1px solid #e6d28a; border-radius: 4px; padding: 1px 6px; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>gpv_lab サンプル: 数値予報GPVの領域確認</h1>
+  <p><span class="tag">サンプル版</span> 決めた領域・要素・時刻だけを表示します。GRIB2から切り出した画像と数値を事前に作って置いています（<a href="https://github.com/masauehr/gpv_lab">gpv_lab</a>）。</p>
+</header>
+<main>
+  <div class="controls">
+    <div><label for="region">領域</label><select id="region"></select></div>
+    <div><label for="element">要素</label><select id="element"></select></div>
+    <div><label for="step">有効時刻</label><select id="step"></select></div>
+    <div><label>&nbsp;</label><button id="csvLong">CSV（縦持ち）</button> <button id="csvMatrix">CSV（行列）</button></div>
+  </div>
+  <div class="card">
+    <img id="img" alt="分布図と格子点値">
+    <p class="note" id="attr"></p>
+  </div>
+  <div class="card">
+    <div class="stats" id="stats"></div>
+    <div class="scroll"><table id="tbl"></table></div>
+    <p class="note">数値は GRIB2 の格子点の値（要素によって単位換算・計算あり）。上が北、左が西。色は表内の最小〜最大に対応。</p>
+  </div>
+</main>
+<script>
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  let M = null, D = null;
+
+  const opt = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; return o; };
+  const pad = (n) => String(n).padStart(3, "0");
+  const cur = () => ({ r: $("region").value, e: $("element").value, s: pad($("step").value) });
+
+  async function init() {
+    M = await (await fetch("data/manifest.json")).json();
+    M.regions.forEach((r) => $("region").appendChild(opt(r.id, r.name)));
+    M.elements.forEach((e) => $("element").appendChild(opt(e.id, e.label)));
+    M.steps.forEach((s) => $("step").appendChild(opt(s.step, s.utc + "（" + s.jst + "） +" + s.step + "h")));
+    $("step").value = M.steps[Math.min(2, M.steps.length - 1)].step;
+    ["region", "element", "step"].forEach((id) => $(id).addEventListener("change", show));
+    $("csvLong").addEventListener("click", () => csv("long"));
+    $("csvMatrix").addEventListener("click", () => csv("matrix"));
+    show();
+  }
+
+  // 青→赤の簡易カラースケール
+  function color(t) {
+    const stops = [[49, 54, 149], [69, 117, 180], [116, 173, 209], [171, 217, 233], [254, 224, 144], [253, 174, 97], [244, 109, 67], [215, 48, 39]];
+    const x = Math.min(0.9999, Math.max(0, t)) * (stops.length - 1), i = Math.floor(x), f = x - i;
+    const c = stops[i].map((v, k) => Math.round(v + (stops[i + 1][k] - v) * f));
+    return { bg: "rgb(" + c.join(",") + ")", fg: (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) < 140 ? "#fff" : "#000" };
+  }
+
+  async function show() {
+    const { r, e, s } = cur();
+    $("img").src = "img/" + r + "_" + e + "_" + s + ".png";
+    D = await (await fetch("data/" + r + "_" + e + "_" + s + ".json")).json();
+    const flat = D.values.flat().filter((v) => v !== null);
+    const mn = Math.min(...flat), mx = Math.max(...flat), mean = flat.reduce((a, b) => a + b, 0) / flat.length;
+    const el = M.elements.find((x) => x.id === e);
+    $("stats").innerHTML = "<span>格子数 <b>" + flat.length + "</b></span><span>最小 <b>" + mn.toFixed(2) + "</b></span>" +
+      "<span>最大 <b>" + mx.toFixed(2) + "</b></span><span>平均 <b>" + mean.toFixed(2) + "</b></span><span>単位 <b>" + el.unit + "</b></span>";
+    let h = "<tr><th></th>" + D.lon.map((x) => "<th>" + x.toFixed(2) + "E</th>").join("") + "</tr>";
+    D.values.forEach((row, j) => {
+      h += "<tr><th>" + D.lat[j].toFixed(2) + "N</th>" + row.map((v) => {
+        if (v === null) return "<td>–</td>";
+        const c = color(mx > mn ? (v - mn) / (mx - mn) : 0.5);
+        return '<td style="background:' + c.bg + ";color:" + c.fg + '">' + v.toFixed(1) + "</td>";
+      }).join("") + "</tr>";
+    });
+    $("tbl").innerHTML = h;
+    $("attr").textContent = M.model_label + " " + M.cycle.slice(0, 8) + " " + M.cycle.slice(8) + "UTC 初期値。" + M.attribution;
+  }
+
+  function csv(kind) {
+    const { r, e, s } = cur();
+    const st = M.steps.find((x) => pad(x.step) === s), el = M.elements.find((x) => x.id === e);
+    const reg = M.regions.find((x) => x.id === r);
+    const meta = ["# file: " + M.model_label + " " + M.cycle + "UTC +" + st.step + "h", "# element: " + el.label, "# unit: " + el.unit,
+      "# valid_time_utc: " + st.utc, "# valid_time_jst: " + st.jst, "# region: " + reg.name,
+      "# source_and_license: " + M.attribution];
+    let body;
+    if (kind === "long") {
+      body = ["lat,lon,value"];
+      D.values.forEach((row, j) => row.forEach((v, i) => body.push(D.lat[j].toFixed(4) + "," + D.lon[i].toFixed(4) + "," + (v === null ? "" : v))));
+    } else {
+      body = ["lat\\lon," + D.lon.map((x) => x.toFixed(4)).join(",")];
+      D.values.forEach((row, j) => body.push(D.lat[j].toFixed(4) + "," + row.map((v) => (v === null ? "" : v)).join(",")));
+    }
+    const blob = new Blob(["﻿" + meta.concat(body).join("\n") + "\n"], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "gpv_sample_" + r + "_" + e + "_" + s + "_" + kind + ".csv"; a.click();
+    URL.revokeObjectURL(a.href);
+  }
+  init();
+</script>
+</body>
+</html>
