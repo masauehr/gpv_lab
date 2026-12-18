@@ -10,10 +10,13 @@ from .pg import pygrib_inventory
 from .compare import compare_grib2
 from .nc import inspect_netcdf, grib_to_netcdf, verify_netcdf_against_grib
 from .rish import list_day, fetch_file, day_url
+from .point import nearest_index, series, neighborhood, nc_series, find_messages
+from . import exercises
 
 __all__ = [
     "find_wgrib2", "have_pygrib", "detect_format",
     "wgrib2_inventory", "wgrib2_grid", "pygrib_inventory", "compare_grib2",
     "inspect_netcdf", "grib_to_netcdf", "verify_netcdf_against_grib",
     "list_day", "fetch_file", "day_url",
+    "exercises", "nearest_index", "series", "neighborhood", "nc_series", "find_messages",
 ]

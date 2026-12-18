@@ -145,8 +145,10 @@ gpv_lab/
 │   ├── pg.py        #   pygrib でのインベントリ（pygrib は関数内で import）
 │   ├── compare.py   #   pygrib と wgrib2 の読み比べ
 │   ├── nc.py        #   NetCDF検査・GRIB2→NetCDF変換・変換後の突き合わせ
-│   └── rish.py      #   京大RISHの索引・検査つき取得（標準ライブラリのみ）
-├── notebooks/       # 01_inspect_and_fetch.ipynb（確認しながら取得する通し手順）
+│   ├── rish.py      #   京大RISHの索引・検査つき取得（標準ライブラリのみ）
+│   ├── point.py     #   緯度経度→格子点の選択（計算）・指定点の時系列・周囲の数値表
+│   └── exercises.py #   確認演習 E1〜E8（正しい格子を取れているか）
+├── notebooks/       # 01_inspect_and_fetch（確認しながら取得）・02_point_series_check（格子点の時系列と確認演習）
 ├── tests/           # 単体テスト（python -m unittest discover -s tests）
 ├── reports/         # 検査・読み比べの記録（md）
 └── data/            # 取得データ・変換結果・manifest（.gitignore。コミットしない）
@@ -169,9 +171,13 @@ gt.grib_to_netcdf(path, "out.nc", ":(UGRD|VGRD):10 m")   # NetCDF化
 gt.verify_netcdf_against_grib(path, "out.nc", (139.5, 36.0), ":(UGRD|VGRD):10 m")  # 変換の突き合わせ
 gt.inspect_netcdf("out.nc")                  # NetCDFの検査
 gt.list_day(date); gt.fetch_file(url, dest, manifest)   # RISH（検査つき取得）
+gt.nearest_index(lats, lons, lon, lat)       # 緯度経度→最寄り格子点を計算（領域外・タイ・経度表記に対応）
+gt.series(path, "TMP", "1.5 m above ground", (139.53, 36.02))   # 指定点の時系列（計算/wgrib2/pygrib argmin）
+gt.neighborhood(path, n, (139.53, 36.02))    # 最寄り点まわりの数値表
+gt.exercises.run_all(path)                   # 確認演習 E1〜E8
 ```
 
-通しの手順は [notebooks/01_inspect_and_fetch.ipynb](notebooks/01_inspect_and_fetch.ipynb)。
+通しの手順は [notebooks/01_inspect_and_fetch.ipynb](notebooks/01_inspect_and_fetch.ipynb)。格子点の時系列・数値表と、緯度経度の指定で正しい格子を取れているかの確認演習は [notebooks/02_point_series_check.ipynb](notebooks/02_point_series_check.ipynb)（記録: [#5](reports/2026-12-18_point_check_exercises.md)）。
 
 ## 7. 注意
 
@@ -196,3 +202,4 @@ gt.list_day(date); gt.fetch_file(url, dest, manifest)   # RISH（検査つき取
 - 2026-12-18 検査ツール gpvtools・ノートブック 01_inspect_and_fetch を作成。初回実行の記録を [reports/2026-12-18_tools_first_run.md](reports/2026-12-18_tools_first_run.md) に追加
 - 2026-12-18 気圧面（MSM）・GSM（地上・気圧面）を2地点で読み比べ（[reports/2026-12-18_pall_gsm_compare.md](reports/2026-12-18_pall_gsm_compare.md)）。日積算の時刻判定に対応
 - 2026-12-18 GSM全球(Rgl)を8地点・5ファイルで読み比べ（[reports/2026-12-18_rgl_compare.md](reports/2026-12-18_rgl_compare.md)）。1ファイル内の格子混在と最寄り点のタイに対応
+- 2026-12-18 格子点の時系列・数値表と確認演習（E1〜E8）を追加（[reports/2026-12-18_point_check_exercises.md](reports/2026-12-18_point_check_exercises.md)）。領域外でpygrib argminが端の値を返す点、タイで手法により選ぶ側が違う点などを演習化

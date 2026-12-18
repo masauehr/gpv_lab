@@ -16,7 +16,9 @@
 
 ## 使い方
 
-    conda の met_env_310 で notebooks/01_inspect_and_fetch.ipynb を開く（カーネル名 met_env_310）
+    conda の met_env_310 で notebooks/ のノートブックを開く（カーネル名 met_env_310）
+    01_inspect_and_fetch.ipynb   ... 中身を確認しながら取得する通し手順
+    02_point_series_check.ipynb  ... 格子点の時系列・数値表と、緯度経度の指定で正しい格子を取れているかの確認演習
 
 手元のGRIB2/NetCDFを検査する、または京大RISHから検査つきで取得する（`ONLINE = True`）通しの手順。道具は `gpvtools/`。単体テストは `python -m unittest discover -s tests`。
 
@@ -51,3 +53,4 @@
 - 2026-12-18 検査ツール gpvtools と通しノートブックを追加。初回実行の記録を reports/ に追加
 - 2026-12-18 気圧面・GSM の読み比べ記録（reports/）を追加。区間の単位に日を追加
 - 2026-12-18 全球(Rgl)の読み比べ記録を追加。格子の混在・最寄り点のタイを判定に追加
+- 2026-12-18 格子点の時系列・数値表のノートブックと確認演習（E1〜E8）を追加
