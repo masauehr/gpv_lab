@@ -1,7 +1,7 @@
 """領域の数値を表示・画像確認・CSVダウンロードするローカルWebアプリ（標準ライブラリのサーバー）。
 
 起動:  conda の met_env_310 で
-    python -m webapp.server            # http://127.0.0.1:8795/
+    python -m webapp.server            # http://127.0.0.1:8797/
     python -m webapp.server --port 8800 --data-dir /path/to/grib2
 
 - 手元のGRIB2を pygrib・wgrib2 で読む。公開サーバー向けではない（127.0.0.1 のみで待ち受ける）。
@@ -188,14 +188,14 @@ class Handler(BaseHTTPRequestHandler):
         raise ApiError("not found", 404)
 
 
-def make_server(host="127.0.0.1", port=8795, data_dirs=None) -> ThreadingHTTPServer:
+def make_server(host="127.0.0.1", port=8797, data_dirs=None) -> ThreadingHTTPServer:
     H = type("H", (Handler,), {"data_dirs": [Path(d) for d in (data_dirs or default_data_dirs())]})
     return ThreadingHTTPServer((host, port), H)
 
 
 def main():
     ap_ = argparse.ArgumentParser(description="領域の数値を表示・CSV出力するローカルWebアプリ")
-    ap_.add_argument("--port", type=int, default=8795)
+    ap_.add_argument("--port", type=int, default=8797)
     ap_.add_argument("--data-dir", action="append", help="GRIB2を探すフォルダ（複数指定可。省略時は data/raw と ~/WXBC/jmadata）")
     a = ap_.parse_args()
     srv = make_server(port=a.port, data_dirs=a.data_dir)

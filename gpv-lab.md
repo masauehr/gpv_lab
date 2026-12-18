@@ -152,7 +152,7 @@ gpv_lab/
 │   ├── areaplot.py  #   領域の分布図＋格子点値（色＋数値）・外部の陸地との位置確認
 │   ├── areaquery.py #   領域の数値の取り出し・統計・CSV・画像・位置確認（Webアプリの中身）
 │   └── pgutil.py    #   pygrib を読み切ってから閉じる（途中で閉じると後続の読み取りで異常終了するため）
-├── webapp/          # 領域の数値ビューア（標準ライブラリのサーバー server.py ＋ static/index.html。127.0.0.1:8795）
+├── webapp/          # 領域の数値ビューア（標準ライブラリのサーバー server.py ＋ static/index.html。127.0.0.1:8797）
 ├── notebooks/       # 01_inspect_and_fetch（確認しながら取得）・02_point_series_check（格子点の時系列と確認演習）・03_area_distribution_check（領域の分布図と格子点値で位置を確認）
 ├── tests/           # 単体テスト（python -m unittest discover -s tests）
 ├── reports/         # 検査・読み比べの記録（md）
@@ -182,7 +182,7 @@ gt.neighborhood(path, n, (139.53, 36.02))    # 最寄り点まわりの数値表
 gt.exercises.run_all(path)                   # 確認演習 E1〜E8
 ```
 
-Webアプリ（領域の数値を表示・画像確認・CSV）: `python -m webapp.server` → http://127.0.0.1:8795/。
+Webアプリ（領域の数値を表示・画像確認・CSV）: `python -m webapp.server` → http://127.0.0.1:8797/。
 API（`step=auto|整数` で間引き幅、CSV は `thin=1` で間引き出力）: `/api/files`・`/api/catalog`・`/api/area`（JSON）・`/api/image.png`・`/api/csv?format=long|matrix&meta=1`・`/api/placement`。
 ファイルはパスでなく id で指定（一覧に出たものだけ読める）。pygrib・matplotlib を使うため処理は1つずつ（ロック）。公開サーバー向きではない。
 
