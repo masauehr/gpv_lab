@@ -148,11 +148,13 @@ def _coast(ax, res="10m"):
     ax.coastlines(resolution=res, linewidth=0.9, color="k")
 
 
-def plot_distribution(la, lo, vals, region: dict, title: str, label: str, cmap="turbo", fmt="{:.1f}", levels=None, fig=None):
+def plot_distribution(la, lo, vals, region: dict, title: str, label: str, cmap="turbo", fmt="{:.1f}", levels=None, fig=None,
+                      annotate=None):
     """左: 連続的な分布図（等値線塗り）、右: 格子点値（セルの色＋数値）。どちらも海岸線を重ねる。
 
     region の box が左の範囲、zoom が右の範囲（セル数が多すぎると数値が読めないので小さく取る）。
-    左の図には右の範囲を四角で示す。
+    左の図には右の範囲を四角で示す（box と zoom が同じなら示さない）。
+    annotate: 右の図に数値を書くか。None なら格子が 300 個以下のときだけ書く（多いと読めない・重い）。
     """
     import cartopy.crs as ccrs
     import matplotlib.pyplot as plt
@@ -168,8 +170,9 @@ def plot_distribution(la, lo, vals, region: dict, title: str, label: str, cmap="
     cs = ax1.contourf(lob, lab, vb, levels=levels or 20, cmap=cmap, vmin=vmin, vmax=vmax, transform=proj)
     _coast(ax1)
     z = region["zoom"]
-    ax1.plot([z[0], z[1], z[1], z[0], z[0]], [z[2], z[2], z[3], z[3], z[2]], "k-", lw=2, transform=proj)
-    ax1.text(z[0], z[3], " 右の範囲", transform=proj, va="bottom", fontsize=9, weight="bold")
+    if tuple(z) != tuple(region["box"]):
+        ax1.plot([z[0], z[1], z[1], z[0], z[0]], [z[2], z[2], z[3], z[3], z[2]], "k-", lw=2, transform=proj)
+        ax1.text(z[0], z[3], " 右の範囲", transform=proj, va="bottom", fontsize=9, weight="bold")
     gl = ax1.gridlines(draw_labels=True, linewidth=0.3); gl.top_labels = False; gl.right_labels = False
     fig.colorbar(cs, ax=ax1, shrink=0.8, label=label, pad=0.03)
     ax1.set_title("分布図（等値線塗り）")
@@ -181,14 +184,18 @@ def plot_distribution(la, lo, vals, region: dict, title: str, label: str, cmap="
     ncell = max(len(laz), len(loz))
     fs = max(5, min(9, 130 // ncell))
     rng = vmax - vmin if vmax > vmin else 1.0
-    for a, y in enumerate(laz):
+    if annotate is None:
+        annotate = ncell * min(len(laz), len(loz)) <= 300
+    for a, y in enumerate(laz if annotate else []):
         for b, x in enumerate(loz):
             v = vz[a, b]
+            if not np.isfinite(v):
+                continue
             ax2.text(x, y, fmt.format(v), ha="center", va="center", fontsize=fs, transform=proj,
                      color="white" if (cmap in ("turbo", "viridis", "terrain") and (v - vmin) / rng < 0.25) else "black")
     _coast(ax2)
     gl2 = ax2.gridlines(draw_labels=True, linewidth=0.2); gl2.top_labels = False; gl2.right_labels = False
-    ax2.set_title(f"格子点の値（色＋数値）  {len(laz)}×{len(loz)} 格子")
+    ax2.set_title(f"格子点の値（{'色＋数値' if annotate else '色。格子が多いので数値は省略'}）  {len(laz)}×{len(loz)} 格子")
     fig.suptitle(title, fontsize=13)
     fig.tight_layout()
     return fig

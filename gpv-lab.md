@@ -150,7 +150,9 @@ gpv_lab/
 │   ├── exercises.py #   確認演習 E1〜E8（正しい格子を取れているか）
 │   ├── thermo.py    #   相当温位・気圧からの地形高度の推定
 │   ├── areaplot.py  #   領域の分布図＋格子点値（色＋数値）・外部の陸地との位置確認
+│   ├── areaquery.py #   領域の数値の取り出し・統計・CSV・画像・位置確認（Webアプリの中身）
 │   └── pgutil.py    #   pygrib を読み切ってから閉じる（途中で閉じると後続の読み取りで異常終了するため）
+├── webapp/          # 領域の数値ビューア（標準ライブラリのサーバー server.py ＋ static/index.html。127.0.0.1:8795）
 ├── notebooks/       # 01_inspect_and_fetch（確認しながら取得）・02_point_series_check（格子点の時系列と確認演習）・03_area_distribution_check（領域の分布図と格子点値で位置を確認）
 ├── tests/           # 単体テスト（python -m unittest discover -s tests）
 ├── reports/         # 検査・読み比べの記録（md）
@@ -179,6 +181,10 @@ gt.series(path, "TMP", "1.5 m above ground", (139.53, 36.02))   # 指定点の�
 gt.neighborhood(path, n, (139.53, 36.02))    # 最寄り点まわりの数値表
 gt.exercises.run_all(path)                   # 確認演習 E1〜E8
 ```
+
+Webアプリ（領域の数値を表示・画像確認・CSV）: `python -m webapp.server` → http://127.0.0.1:8795/。
+API: `/api/files`・`/api/catalog`・`/api/area`（JSON）・`/api/image.png`・`/api/csv?format=long|matrix&meta=1`・`/api/placement`。
+ファイルはパスでなく id で指定（一覧に出たものだけ読める）。pygrib・matplotlib を使うため処理は1つずつ（ロック）。公開サーバー向きではない。
 
 通しの手順は [notebooks/01_inspect_and_fetch.ipynb](notebooks/01_inspect_and_fetch.ipynb)。格子点の時系列・数値表と、緯度経度の指定で正しい格子を取れているかの確認演習は [notebooks/02_point_series_check.ipynb](notebooks/02_point_series_check.ipynb)（記録: [#5](reports/2026-12-18_point_check_exercises.md)）。
 
@@ -210,3 +216,4 @@ gt.exercises.run_all(path)                   # 確認演習 E1〜E8
 - 2026-12-18 領域の分布図と格子点値（色＋数値）を並べて位置を確かめるノートブック03を追加（[reports/2026-12-18_area_distribution_check.md](reports/2026-12-18_area_distribution_check.md)）。沖縄本島・関東〜中部山岳で気温・相当温位・推定地形を表示し、外部の陸地（Natural Earth）との相関で位置のずれを検出。誤読（緯度反転・経度/緯度ずれ）は不合格になることを確認
 - 2026-12-18 pygrib 2.1.6 は途中まで読んで閉じると後続の読み取りで異常終了することが分かり、読み切ってから閉じる `pgutil` に統一
 - 2026-12-18 ノートブック03を別の有効時刻（+0〜+15h）・別季節（2026-06-01）の計32時刻でも試し、位置確認は全て合格（[reports/2026-12-18_area_distribution_check.md](reports/2026-12-18_area_distribution_check.md) の4.5節）。夏の日中は海風で低地が涼しく内陸盆地が暖かいため、気温の高度判定は標高200 m以上の帯に限定
+- 2026-12-18 Webアプリ（webapp/・gpvtools/areaquery.py）を追加。03ノートブックの領域確認をブラウザから使えるようにし、指定領域の分布図・色付き数値表・統計・CSV（縦持ち/行列）・位置確認を提供。画面の表とCSVの一致、領域切り出しが全域配列の同位置と一致することをテストで確認（全49件）

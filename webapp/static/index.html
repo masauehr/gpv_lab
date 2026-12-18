@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gpv_lab 領域の数値ビューア</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --line:#d9dde3; --ink:#1f2933; --sub:#5f6b7a; --accent:#1f6feb; --ok:#1a7f37; --ng:#cf222e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.55 -apple-system,"Hiragino Sans","Yu Gothic",sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:10px 18px; background:#fff; border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:17px; }
+  header p { margin:2px 0 0; color:var(--sub); font-size:12.5px; }
+  main { display:grid; grid-template-columns: 330px minmax(0, 1fr); gap:14px; padding:14px 18px; align-items:start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  main > section { min-width:0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
+  .card h2 { margin:0 0 8px; font-size:14px; }
+  label { display:block; margin:8px 0 2px; font-size:12.5px; color:var(--sub); }
+  select, input[type=text], input[type=number] { width:100%; padding:6px 7px; border:1px solid var(--line); border-radius:5px; font:inherit; background:#fff; }
+  .row { display:grid; grid-template-columns: 1fr 1fr; gap:8px; }
+  .presets { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+  button { font:inherit; padding:6px 12px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button:disabled { opacity:.5; cursor:default; }
+  .actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; }
+  #status { color:var(--sub); font-size:12.5px; min-height:1.4em; }
+  #error { color:var(--ng); white-space:pre-wrap; margin:6px 0 0; }
+  .meta { color:var(--sub); font-size:12.5px; margin-bottom:6px; }
+  img#img { max-width:100%; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  table.stats { border-collapse:collapse; font-size:13px; }
+  table.stats td, table.stats th { padding:2px 12px 2px 0; text-align:left; font-weight:normal; }
+  table.stats th { color:var(--sub); }
+  .tablewrap { overflow:auto; max-height:520px; border:1px solid var(--line); border-radius:6px; }
+  table.grid { border-collapse:collapse; font-size:11.5px; font-variant-numeric:tabular-nums; }
+  table.grid th { position:sticky; top:0; left:0; background:#eef1f5; font-weight:600; padding:2px 5px; z-index:1; white-space:nowrap; }
+  table.grid th.rowh { position:sticky; left:0; top:auto; z-index:1; }
+  table.grid td { padding:2px 5px; text-align:right; border:1px solid #fff; min-width:44px; }
+  .badge { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; color:#fff; }
+  .badge.ok { background:var(--ok); } .badge.ng { background:var(--ng); } .badge.na { background:var(--sub); }
+  .note { color:var(--sub); font-size:12px; }
+  .hidden { display:none; }
+  details summary { cursor:pointer; color:var(--sub); font-size:12.5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>gpv_lab 領域の数値ビューア</h1>
+  <p>指定した領域の格子点の値を、分布図・数値表で確認し、CSVでダウンロードします。値は GRIB2 に入っている値そのものです（計算要素を除く）。</p>
+</header>
+<main>
+  <section class="card" id="controls">
+    <h2>1. データと領域を選ぶ</h2>
+    <label for="fileFilter">ファイル（名前で絞り込み）</label>
+    <input type="text" id="fileFilter" placeholder="例: MSM_GPV_Rjp_Lsurf">
+    <select id="file" size="1"></select>
+    <label for="element">要素</label>
+    <select id="element"></select>
+    <label for="vt">有効時刻</label>
+    <select id="vt"></select>
+    <label>領域（度）</label>
+    <div class="row"><input type="number" step="any" id="w" placeholder="西（経度）"><input type="number" step="any" id="e" placeholder="東（経度）"></div>
+    <div class="row" style="margin-top:6px"><input type="number" step="any" id="s" placeholder="南（緯度）"><input type="number" step="any" id="n" placeholder="北（緯度）"></div>
+    <div class="presets" id="presets"></div>
+    <label for="cmap">配色</label>
+    <select id="cmap"><option>turbo</option><option>viridis</option><option>coolwarm</option><option>terrain</option><option>Blues</option><option>YlOrRd</option></select>
+    <div class="actions"><button class="primary" id="go">表示</button><span id="status"></span></div>
+    <div id="error"></div>
+    <p class="note">画像の数値は格子が300個以下のときだけ。数値表は2500個以下のときだけ出ます。その場合も CSV には全格子点が入ります。</p>
+  </section>
+
+  <section id="result" class="hidden">
+    <div class="card">
+      <div class="meta" id="meta"></div>
+      <img id="img" alt="分布図と格子点値">
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2>2. 領域の統計</h2>
+      <table class="stats" id="stats"></table>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2>3. ダウンロード</h2>
+      <div class="actions" style="margin-top:0">
+        <button id="csvLong">CSV（縦持ち: lat,lon,value）</button>
+        <button id="csvMatrix">CSV（行列: 緯度×経度）</button>
+        <label style="display:inline;margin:0"><input type="checkbox" id="csvMeta"> 先頭にメタ情報（# 行）を付ける</label>
+      </div>
+      <p class="note">縦持ちは1格子点が1行（北→南・西→東）。行列は下の表と同じ並びです。欠損は空欄。メタ情報付きは、読み込み側で <code>comment="#"</code> を指定してください（pandas の場合）。</p>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2>4. 位置の確認（任意）</h2>
+      <p class="note" style="margin-top:0">モデルの地形（気圧から推定）と外部の陸地データの相関から、読んだ領域の位置が海岸線とそろっているかを調べます（地上要素のファイルのみ）。</p>
+      <div class="actions" style="margin-top:0"><button id="place">位置を確認する</button><span id="placeResult"></span></div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2>5. 格子点の値（数値表）</h2>
+      <div id="gridnote" class="note"></div>
+      <div class="tablewrap" id="tablewrap"><table class="grid" id="grid"></table></div>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let FILES = [], CAT = null, LAST = null;
+
+async function api(path, params) {
+  const url = path + (params ? "?" + new URLSearchParams(params) : "");
+  const r = await fetch(url);
+  if (!r.ok) {
+    let msg = r.status + "";
+    try { msg = (await r.json()).error || msg; } catch (_) {}
+    throw new Error(msg);
+  }
+  return r;
+}
+function setStatus(t) { $("status").textContent = t || ""; }
+function setError(t) { $("error").textContent = t || ""; }
+function opt(value, text) { const o = document.createElement("option"); o.value = value; o.textContent = text; return o; }
+
+/* ---------- ファイル・要素・時刻 ---------- */
+function fillFiles() {
+  const f = $("fileFilter").value.trim().toLowerCase();
+  const sel = $("file"), keep = sel.value;
+  sel.innerHTML = "";
+  const shown = FILES.filter((x) => !f || x.name.toLowerCase().includes(f));
+  shown.slice(0, 300).forEach((x) => sel.appendChild(opt(x.id, `${x.name}  (${x.size_mb} MB)`)));
+  if (shown.length > 300) { const o = opt("", `… ほか ${shown.length - 300} 件（絞り込んでください）`); o.disabled = true; sel.appendChild(o); }
+  if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
+  else if (sel.options.length) sel.selectedIndex = 0;          // 複数行表示の select は、指定しないと未選択になる
+  sel.size = Math.min(6, Math.max(1, sel.options.length));
+  if (sel.options.length) loadCatalog();
+}
+async function loadCatalog() {
+  const id = $("file").value;
+  if (!id) return;
+  setStatus("ファイルの中身を読んでいます…"); setError("");
+  try {
+    CAT = await (await api("/api/catalog", { file: id })).json();
+  } catch (e) { setError("ファイル一覧の取得に失敗: " + e.message); setStatus(""); return; }
+  const el = $("element"); el.innerHTML = "";
+  CAT.elements.forEach((x, i) => el.appendChild(opt(i, x.label)));
+  const pref = CAT.elements.findIndex((x) => x.key === "d:tc");
+  el.value = pref >= 0 ? pref : 0;
+  fillTimes();
+  setStatus(`初期値 ${CAT.init}UTC・${CAT.n_messages} メッセージ`);
+}
+function fillTimes() {
+  const e = CAT.elements[$("element").value], sel = $("vt"), keep = sel.value;
+  sel.innerHTML = "";
+  e.vt_labels.forEach((v) => sel.appendChild(opt(v.vt, `${v.utc}（${v.jst}）`)));
+  if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
+  else { const six = e.vts.find((v) => v.endsWith("06")); sel.value = six || e.vts[0]; }
+}
+
+/* ---------- 領域 ---------- */
+function setBox(b) { ["w", "e", "s", "n"].forEach((k, i) => ($(k).value = b[i])); }
+function currentBox() { return { w: $("w").value, e: $("e").value, s: $("s").value, n: $("n").value }; }
+async function loadPresets() {
+  const regs = (await (await api("/api/regions")).json()).regions;
+  regs.push({ name: "全域（データ全体）", box: [0, 360, -90, 90] });
+  const box = $("presets");
+  regs.forEach((r) => {
+    const b = document.createElement("button"); b.textContent = r.name; b.type = "button";
+    b.onclick = () => setBox(r.box); box.appendChild(b);
+  });
+  setBox(regs[0].box);
+}
+function query() {
+  const e = CAT.elements[$("element").value];
+  return { file: $("file").value, key: e.key, vt: $("vt").value, ...currentBox(), cmap: $("cmap").value };
+}
+
+/* ---------- 表示 ---------- */
+function fmt(v, digits) { return v === null ? "" : (Math.abs(v) >= 1000 ? v.toFixed(0) : v.toFixed(digits)); }
+function color(t) { return `hsl(${Math.round(240 - 240 * t)}, 75%, ${t < 0.5 ? 82 : 78}%)`; }
+
+function renderStats(a) {
+  const s = a.stats, u = a.meta.unit ? " " + a.meta.unit : "";
+  const rows = [
+    ["格子数", `${s.n_lat} × ${s.n_lon} = ${s.n_cells}（欠損 ${s.n_missing}）`],
+    ["格子の範囲", `緯度 ${s.lat_min.toFixed(4)}〜${s.lat_max.toFixed(4)}、経度 ${s.lon_min.toFixed(4)}〜${s.lon_max.toFixed(4)}`],
+    ["格子間隔", `緯度 ${s.dlat.toFixed(5)}°、経度 ${s.dlon.toFixed(5)}°`],
+  ];
+  if (s.min !== undefined) {
+    rows.push(["最小", `${s.min.toFixed(3)}${u}（緯度 ${s.argmin.lat.toFixed(4)}、経度 ${s.argmin.lon.toFixed(4)}）`]);
+    rows.push(["最大", `${s.max.toFixed(3)}${u}（緯度 ${s.argmax.lat.toFixed(4)}、経度 ${s.argmax.lon.toFixed(4)}）`]);
+    rows.push(["平均 ± 標準偏差", `${s.mean.toFixed(3)} ± ${s.std.toFixed(3)}${u}`]);
+  }
+  const t = $("stats"); t.innerHTML = "";
+  rows.forEach(([k, v]) => { const tr = t.insertRow(); const th = document.createElement("th"); th.textContent = k; tr.appendChild(th); tr.insertCell().textContent = v; });
+}
+function renderGrid(a) {
+  const tbl = $("grid"); tbl.innerHTML = "";
+  if (a.values_omitted || !a.values) {
+    $("gridnote").textContent = `格子が ${a.stats.n_cells} 個と多いので数値表は省略しました（CSV には全格子点が入ります）。領域を狭めると表示されます。`;
+    $("tablewrap").classList.add("hidden"); return;
+  }
+  $("tablewrap").classList.remove("hidden");
+  $("gridnote").textContent = "行＝緯度（北が上）、列＝経度。セルの色は領域内の最小〜最大に対応。";
+  const flat = a.values.flat().filter((v) => v !== null);
+  const lo = Math.min(...flat), hi = Math.max(...flat), rng = hi > lo ? hi - lo : 1;
+  const digits = Math.abs(hi) >= 100 ? 1 : 2;
+  const h = tbl.insertRow(); const c0 = document.createElement("th"); c0.textContent = "緯度＼経度"; h.appendChild(c0);
+  a.lon.forEach((x) => { const th = document.createElement("th"); th.textContent = x.toFixed(3); h.appendChild(th); });
+  a.lat.forEach((y, j) => {
+    const tr = tbl.insertRow(); const th = document.createElement("th"); th.className = "rowh"; th.textContent = y.toFixed(3); tr.appendChild(th);
+    a.values[j].forEach((v) => {
+      const td = tr.insertCell(); td.textContent = fmt(v, digits);
+      if (v !== null) td.style.background = color((v - lo) / rng);
+    });
+  });
+}
+async function show() {
+  setError("");
+  if (!CAT) { setError("先にファイルを選んでください。"); return; }
+  $("go").disabled = true; setStatus("読み込み・作図中…");
+  try {
+    const q = query();
+    const a = await (await api("/api/area", q)).json();
+    LAST = { q, a };
+    $("result").classList.remove("hidden");
+    const m = a.meta;
+    $("meta").textContent = `${m.element}  ／  有効時刻 ${m.valid_time_utc}（${m.valid_time_jst}）  ／  ${m.file}`;
+    renderStats(a); renderGrid(a);
+    $("placeResult").textContent = "";
+    $("img").src = "/api/image.png?" + new URLSearchParams(q);       // 画像は別リクエスト（時間がかかるため後から）
+    setStatus("");
+  } catch (e) { setError(e.message); setStatus(""); }
+  $("go").disabled = false;
+}
+
+/* ---------- CSV・位置の確認 ---------- */
+function download(fmt) {
+  if (!LAST) return;
+  const q = { ...LAST.q, format: fmt, meta: $("csvMeta").checked ? "1" : "0" };
+  location.href = "/api/csv?" + new URLSearchParams(q);
+}
+async function place() {
+  if (!LAST) return;
+  const out = $("placeResult"); out.textContent = "確認中…（初回は陸地データの読み込みで数秒かかります）"; out.className = "";
+  try {
+    const q = LAST.q;
+    const r = await (await api("/api/placement", { file: q.file, vt: q.vt, w: q.w, e: q.e, s: q.s, n: q.n })).json();
+    out.innerHTML = "";
+    const b = document.createElement("span");
+    b.className = "badge " + (r.ok === true ? "ok" : r.ok === false ? "ng" : "na");
+    b.textContent = r.ok === true ? "位置OK" : r.ok === false ? "要確認" : "判定不可";
+    out.appendChild(b);
+    let t = " " + r.message;
+    if (r.available && r.ok !== null) t += `（最大のずれ 緯度${r.peak[0]}・経度${r.peak[1]} 格子、相関 r=${r.r0.toFixed(2)}、4格子ずらし ${r.r_far.toFixed(2)}、緯度反転 ${r.r_flip.toFixed(2)}）`;
+    if (r.expanded) t += ` ※領域が小さいので、確認には ${r.box_used.join(", ")}（西,東,南,北）に広げて計算しました。`;
+    out.appendChild(document.createTextNode(t));
+  } catch (e) { out.textContent = "失敗: " + e.message; }
+}
+
+/* ---------- 起動 ---------- */
+$("fileFilter").addEventListener("input", fillFiles);
+$("file").addEventListener("change", loadCatalog);
+$("element").addEventListener("change", fillTimes);
+$("go").addEventListener("click", show);
+$("csvLong").addEventListener("click", () => download("long"));
+$("csvMatrix").addEventListener("click", () => download("matrix"));
+$("place").addEventListener("click", place);
+(async function init() {
+  try {
+    FILES = (await (await api("/api/files")).json()).files;
+    await loadPresets();
+    if (!FILES.length) { setError("GRIB2ファイルが見つかりません。data/raw/ に置くか、--data-dir で指定してください。"); return; }
+    fillFiles();
+  } catch (e) { setError("起動に失敗: " + e.message); }
+})();
+</script>
+</body>
+</html>
