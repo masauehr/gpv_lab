@@ -203,3 +203,4 @@ gt.exercises.run_all(path)                   # 確認演習 E1〜E8
 - 2026-12-18 気圧面（MSM）・GSM（地上・気圧面）を2地点で読み比べ（[reports/2026-12-18_pall_gsm_compare.md](reports/2026-12-18_pall_gsm_compare.md)）。日積算の時刻判定に対応
 - 2026-12-18 GSM全球(Rgl)を8地点・5ファイルで読み比べ（[reports/2026-12-18_rgl_compare.md](reports/2026-12-18_rgl_compare.md)）。1ファイル内の格子混在と最寄り点のタイに対応
 - 2026-12-18 格子点の時系列・数値表と確認演習（E1〜E8）を追加（[reports/2026-12-18_point_check_exercises.md](reports/2026-12-18_point_check_exercises.md)）。領域外でpygrib argminが端の値を返す点、タイで手法により選ぶ側が違う点などを演習化
+- 2026-12-18 京大RISHから実取得した 2026-12-17 のMSM地上で読み比べと確認演習をやり直し、全て合格（[#5 の5節](reports/2026-12-18_point_check_exercises.md)）。ONLINE=True の実取得を確認
