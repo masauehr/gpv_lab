@@ -41,14 +41,12 @@
   .badge.ok { background:var(--ok); } .badge.ng { background:var(--ng); } .badge.na { background:var(--sub); }
   .note { color:var(--sub); font-size:12px; }
   .hidden { display:none; }
-  #seriesCard { margin-bottom:14px; }
-  .series-in.hidden, #seriesCard.hidden { display:none; }
-  .series-in { display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end; margin-top:4px; }
-  .series-in label { margin:0; } .series-in input[type=number], .series-in select { width:110px; display:block; }
-  .series-in label.inline { display:flex; gap:6px; align-items:center; }
+  .viewsel { display:flex; gap:14px; flex-wrap:wrap; }
+  .viewsel label, label.check { display:flex; gap:6px; align-items:center; color:var(--ink); }
   #pChart svg { width:100%; height:auto; display:block; margin:6px 0; background:#fff; }
-  #pTableWrap { max-height:220px; }
+  #pTableWrap { max-height:320px; }
   #rInfo { white-space:pre-line; overflow-wrap:anywhere; }
+  #mapCtl.hidden, #seriesCtl.hidden, #seriesCard.hidden, #mapOut.hidden { display:none; }
   details summary { cursor:pointer; color:var(--sub); font-size:12.5px; }
 </style>
 </head>
@@ -59,7 +57,7 @@
 </header>
 <main>
   <section class="card" id="controls">
-    <h2>1. データと領域を選ぶ</h2>
+    <h2>1. データと表示を選ぶ</h2>
     <label for="source">データの取得元</label>
     <select id="source">
       <option value="local">ローカルのファイル</option>
@@ -94,9 +92,15 @@
       <p class="note">京大RISHのアーカイブは<b>研究・教育目的</b>で、<b>再配布できません</b>。取得したファイルは手元（data/raw）にだけ保存します。1ファイル1GBまで・1時間10回まで・通勤時間帯（16:50〜19:30）はネット切れに注意してください。</p>
     </div>
     <div id="viewBox">
+    <label>表示する内容</label>
+    <div class="viewsel">
+      <label><input type="radio" name="view" value="map" checked> 平面図（領域）</label>
+      <label><input type="radio" name="view" value="series"> 地点の時系列</label>
+    </div>
     <label for="elFilter">要素（名前で絞り込み）</label>
     <input type="text" id="elFilter" placeholder="例: 気温 / TMP / 500">
     <select id="element"></select>
+    <div id="mapCtl">
     <label for="vt">有効時刻</label>
     <select id="vt"></select>
     <label>領域（度）</label>
@@ -111,33 +115,43 @@
     </select>
     <label for="cmap">配色</label>
     <select id="cmap"><option>turbo</option><option>viridis</option><option>coolwarm</option><option>terrain</option><option>Blues</option><option>YlOrRd</option></select>
-    <div class="actions"><button class="primary" id="go">表示</button><span id="status"></span></div>
-    </div>
-    <div id="error"></div>
+    <div class="actions"><button class="primary" id="go">表示</button></div>
     <p class="note">広い領域は、数値表・画像の数値を「k格子おき」に間引いて出します（格子点そのものの値で、平均ではありません）。統計と画像の色は全格子で計算・描画します。CSV は既定で全格子点です。</p>
-  </section>
-
-  <section id="result">
-    <div class="card" id="seriesCard">
-      <h2>地点の時系列</h2>
-      <div class="series-in">
-        <label>緯度<input type="number" id="pLat" step="0.01" value="26.21"></label>
-        <label>経度<input type="number" id="pLon" step="0.01" value="127.68"></label>
+    </div>
+    <div id="seriesCtl" class="hidden">
+      <div class="row">
+        <div><label for="pLat">緯度</label><input type="number" id="pLat" step="0.01" value="26.21"></div>
+        <div><label for="pLon">経度</label><input type="number" id="pLon" step="0.01" value="127.68"></div>
+      </div>
+      <div class="presets">
         <button type="button" data-p="26.21,127.68">那覇</button>
         <button type="button" data-p="35.69,139.75">東京</button>
         <button type="button" data-p="43.06,141.33">札幌</button>
       </div>
-      <div class="series-in" id="pOd">
-        <label>予報時間 から<select id="pFrom"></select></label>
-        <label>まで<select id="pTo"></select></label>
-        <span class="note">1時刻ごとに取得します（最大25時刻）。</span>
+      <div id="pOd">
+        <div class="row">
+          <div><label for="pFrom">予報時間 から</label><select id="pFrom"></select></div>
+          <div><label for="pTo">まで</label><select id="pTo"></select></div>
+        </div>
+        <p class="note">1時刻ごとに取得します（最大25時刻）。</p>
       </div>
-      <div class="series-in" id="pSib"><label class="inline"><input type="checkbox" id="pSiblings" checked> 同じ初期値の続きのファイル（予報時間違い）もつなぐ</label></div>
-      <div class="actions"><button type="button" class="primary" id="pGo">時系列を表示</button><button type="button" id="pCsv" disabled>時系列のCSV</button><span class="note" id="pStatus"></span></div>
-      <p class="note">要素は左で選んだものを使います。値は指定した地点の最寄り格子点の値です（内挿はしません）。</p>
+      <div id="pSib"><label class="check"><input type="checkbox" id="pSiblings" checked> 同じ初期値の続きのファイルもつなぐ</label></div>
+      <div class="actions"><button type="button" class="primary" id="pGo">時系列を表示</button><button type="button" id="pCsv" disabled>時系列のCSV</button></div>
+      <p class="note">値は指定した地点の最寄り格子点の値です（内挿はしません）。</p>
+    </div>
+    </div>
+    <div id="status"></div>
+    <div id="error"></div>
+  </section>
+
+  <section id="result">
+    <div id="seriesCard" class="card hidden">
+      <h2>地点の時系列</h2>
+      <div class="meta" id="pStatus"></div>
       <div id="pChart"></div>
       <div class="tablewrap hidden" id="pTableWrap"><table class="grid" id="pTable"></table></div>
     </div>
+  <div id="mapOut">
   <div id="areaResult" class="hidden">
     <div class="card">
       <div class="meta" id="meta"></div>
@@ -168,6 +182,7 @@
       <div id="gridnote" class="note"></div>
       <div class="tablewrap" id="tablewrap"><table class="grid" id="grid"></table></div>
     </div>
+  </div>
   </div>
   </section>
 </main>
@@ -391,19 +406,27 @@ function seriesCsv() {
   a.download = `gpv_series_${s.points[0].vt}_${$("pLat").value}_${$("pLon").value}.csv`; a.click();
   URL.revokeObjectURL(a.href);
 }
-document.querySelectorAll("#seriesCard button[data-p]").forEach((b) => b.addEventListener("click", () => {
+document.querySelectorAll("#seriesCtl button[data-p]").forEach((b) => b.addEventListener("click", () => {
   [$("pLat").value, $("pLon").value] = b.dataset.p.split(",");
 }));
 $("pGo").addEventListener("click", seriesShow);
 $("pCsv").addEventListener("click", seriesCsv);
 $("pOd").classList.add("hidden");
 
+/* 平面図と地点の時系列は同時に出さない。左の操作と右の結果をまとめて切り替える */
+function applyView() {
+  const series = document.querySelector('input[name="view"]:checked').value === "series", rs = $("source").value === "rish";
+  $("mapCtl").classList.toggle("hidden", series); $("seriesCtl").classList.toggle("hidden", !series);
+  $("mapOut").classList.toggle("hidden", series); $("seriesCard").classList.toggle("hidden", !series || rs);
+  if (series && !SERIES) $("pStatus").textContent = "左で要素と地点を選び、「時系列を表示」を押してください。";
+}
+document.querySelectorAll('input[name="view"]').forEach((r) => r.addEventListener("change", () => { setError(""); applyView(); }));
 function onSource() {
   const v = $("source").value, od = v === "od", rs = v === "rish";
   $("localBox").classList.toggle("hidden", od || rs); $("odBox").classList.toggle("hidden", !od);
   $("rishBox").classList.toggle("hidden", !rs);
   $("viewBox").classList.toggle("hidden", rs);
-  $("seriesCard").classList.toggle("hidden", rs);
+  applyView();
   $("pOd").classList.toggle("hidden", !od); $("pSib").classList.toggle("hidden", od);
   if (od) fillSeriesSteps();
   setError("");
