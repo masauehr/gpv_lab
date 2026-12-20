@@ -31,6 +31,7 @@ from gpvtools import areaquery as aq
 from gpvtools import areaplot as ap
 from gpvtools import opendata as od
 from gpvtools import rish
+from gpvtools import timeseries
 from gpvtools import units
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -223,6 +224,15 @@ class Handler(BaseHTTPRequestHandler):
         """出典・ライセンス（オンデマンドの公開データでは必須。ローカルのファイルは None）。"""
         return od.ATTRIBUTION[src[1][0]] if src[0] == "od" else None
 
+    def _point_latlon(self):
+        try:
+            lat, lon = float(self._q("lat")), float(self._q("lon"))
+        except ValueError:
+            raise ApiError("緯度・経度は数値で指定してください")
+        if not (-90 <= lat <= 90 and -180 <= lon <= 360):
+            raise ApiError("緯度は -90〜90、経度は -180〜360 で指定してください")
+        return lat, lon
+
     def _step(self):
         """間引き幅。省略・auto なら None（自動）。"""
         v = self._q("step", "auto")
@@ -412,6 +422,38 @@ class Handler(BaseHTTPRequestHandler):
             name = f"gpv_{safe}_{vt}_{fmt}.csv"
             return self._send(200, text.encode("utf-8"), "text/csv; charset=utf-8",
                               {"Content-Disposition": f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}"})
+        if path == "/api/series":                       # 手元のファイルの地点時系列（続きのファイルもつなぐ）
+            src, key, (lat, lon) = self._source(), self._q("key"), self._point_latlon()
+            if src[0] != "local":
+                raise ApiError("オンデマンドは /api/point で1時刻ずつ取得します")
+            paths = [src[1]]
+            if self._q("siblings", "1") == "1":
+                paths = timeseries.sibling_files([f["path"] for f in aq.list_files(self.data_dirs)], src[1])
+            try:
+                return self._json(timeseries.local_series(paths, key, lat, lon))
+            except (ValueError, KeyError) as e:
+                raise ApiError(str(e))
+        if path == "/api/point":                        # オンデマンドの1時刻分の地点値（時系列は画面が繰り返し呼ぶ）
+            src, key, (lat, lon) = self._source(), self._q("key"), self._point_latlon()
+            if src[0] != "od":
+                raise ApiError("手元のファイルは /api/series を使います")
+            model, cycle, step = src[1]
+            want = key.split("|")[:2]                    # 予報時間ごとに末尾が変わるので、要素と高さで突き合わせる
+            elements = od.catalog(model, cycle, step)["elements"]
+            el = next((e for e in elements if e["key"] == key), None)
+            if el is None:
+                el = next((e for e in elements if e["key"].split("|")[:2] == want), None)
+            if el is None:
+                return self._json({"missing": True})
+            vt = od.vt_of(cycle, step)
+            try:
+                fld = units.display_field(self._od_field(src[1], el["key"], vt))
+                pv = timeseries.point_value(fld, lat, lon)
+            except (ValueError, KeyError) as e:
+                raise ApiError(str(e))
+            return self._json(dict(aq.vt_labels(vt), label=fld["label"], unit=fld["unit"], value=pv["value"],
+                                   grid={k: pv[k] for k in ("lat", "lon", "distance_km")},
+                                   attribution=od.ATTRIBUTION[model]))
         if path == "/api/placement":
             src, vt, box = self._source(), self._q("vt"), self._box()
             try:
@@ -426,7 +468,7 @@ class Handler(BaseHTTPRequestHandler):
         raise ApiError("not found", 404)
 
 
-def make_server(host="127.0.0.1", port=8797, data_dirs=None, opendata=True, od_rate=30, rish_enabled=True) -> ThreadingHTTPServer:
+def make_server(host="127.0.0.1", port=8797, data_dirs=None, opendata=True, od_rate=120, rish_enabled=True) -> ThreadingHTTPServer:
     H = type("H", (Handler,), {"data_dirs": [Path(d) for d in (data_dirs or default_data_dirs())],
                                "opendata": opendata, "limiter": RateLimiter(od_rate),
                                "rish_enabled": rish_enabled, "rish_limiter": RateLimiter(10), "rish_job": RishJob()})
@@ -438,7 +480,7 @@ def main():
     ap_.add_argument("--port", type=int, default=8797)
     ap_.add_argument("--data-dir", action="append", help="GRIB2を探すフォルダ（複数指定可。省略時は data/raw と ~/WXBC/jmadata）")
     ap_.add_argument("--no-opendata", action="store_true", help="オンデマンド取得（公開データの範囲取得）を無効にする")
-    ap_.add_argument("--od-rate", type=int, default=30, help="IP別の、上流への取得を伴う要求の回数（1時間あたり）")
+    ap_.add_argument("--od-rate", type=int, default=120, help="IP別の、上流への取得を伴う要求の回数（1時間あたり）")
     ap_.add_argument("--no-rish", action="store_true", help="京大RISHからの取得（MSM・GSMなど）を無効にする")
     a = ap_.parse_args()
     srv = make_server(port=a.port, data_dirs=a.data_dir, opendata=not a.no_opendata, od_rate=a.od_rate, rish_enabled=not a.no_rish)
