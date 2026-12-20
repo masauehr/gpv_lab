@@ -11,7 +11,7 @@
   header { padding:10px 18px; background:#fff; border-bottom:1px solid var(--line); }
   header h1 { margin:0; font-size:17px; }
   header p { margin:2px 0 0; color:var(--sub); font-size:12.5px; }
-  main { display:grid; grid-template-columns: 330px minmax(0, 1fr); gap:14px; padding:14px 18px; align-items:start; }
+  main { display:grid; grid-template-columns: 390px minmax(0, 1fr); gap:14px; padding:14px 18px; align-items:start; }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
   main > section { min-width:0; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
@@ -41,6 +41,7 @@
   .badge.ok { background:var(--ok); } .badge.ng { background:var(--ng); } .badge.na { background:var(--sub); }
   .note { color:var(--sub); font-size:12px; }
   .hidden { display:none; }
+  #rInfo { white-space:pre-line; overflow-wrap:anywhere; }
   details summary { cursor:pointer; color:var(--sub); font-size:12.5px; }
 </style>
 </head>
@@ -198,8 +199,8 @@ function rishParams() { return { date: $("rDate").value, name: $("rFile").value 
 function fillRish() {
   const f = $("rFilter").value.trim().toLowerCase(), sel = $("rFile"), keep = sel.value;
   sel.innerHTML = "";
-  RLIST.filter((x) => !f || x.name.toLowerCase().includes(f)).slice(0, 300)
-    .forEach((x) => sel.appendChild(opt(x.name, (x.downloaded ? "✓取得済み  " : "") + x.name)));
+  RLIST.filter((x) => !f || matchName(x.name, f)).slice(0, 300)
+    .forEach((x) => sel.appendChild(nameOpt(x.name, x.name, x.downloaded ? "✓ " : "")));
   if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep; else if (sel.options.length) sel.selectedIndex = 0;
   rishInfo();
 }
@@ -217,7 +218,7 @@ async function rishInfo() {
   try {
     const i = await (await api("/api/rish/info", rishParams())).json();
     const note = i.downloaded ? "取得済みです（そのまま使えます）" : (i.quiet ? "※いまは通勤時間帯のため取得できません" : "取得できます");
-    $("rInfo").textContent = `サイズ ${i.size ? mb(i.size) : "不明"}／空き ${mb(i.free_bytes)}。${note}`;
+    $("rInfo").textContent = `${i.name}\nサイズ ${i.size ? mb(i.size) : "不明"}／空き ${mb(i.free_bytes)}。${note}`;
     $("rFetch").disabled = i.downloaded ? false : i.quiet;
     $("rFetch").textContent = i.downloaded ? "このファイルを使う" : "このファイルを取得する";
     $("rFetch").dataset.size = i.size || 0; $("rFetch").dataset.downloaded = i.downloaded ? "1" : "";
@@ -264,12 +265,21 @@ function onSource() {
   else if ($("file").value) loadCatalog();
 }
 
+/* 長いファイル名は途中で切れて初期値が分からないので、「初期値 → 中身」の順の短い表示にする（全名は title と下の欄に出す） */
+function shortName(n) {
+  const m = n.match(/^Z__C_RJTD_(\d{4})(\d{2})(\d{2})(\d{2})[^_]*_(.+?)(?:_grib2)?\.bin$/);
+  return m ? `${m[2]}/${m[3]} ${m[4]}UTC ${m[5].replace("_GPV", "").replaceAll("_", " ")}` : n;
+}
+const matchName = (n, f) => n.toLowerCase().includes(f) || shortName(n).toLowerCase().includes(f);
+function nameOpt(value, name, prefix, suffix) {
+  const o = opt(value, (prefix || "") + shortName(name) + (suffix || "")); o.title = name; return o;
+}
 function fillFiles() {
   const f = $("fileFilter").value.trim().toLowerCase();
   const sel = $("file"), keep = sel.value;
   sel.innerHTML = "";
-  const shown = FILES.filter((x) => !f || x.name.toLowerCase().includes(f));
-  shown.slice(0, 300).forEach((x) => sel.appendChild(opt(x.id, `${x.name}  (${x.size_mb} MB)`)));
+  const shown = FILES.filter((x) => !f || matchName(x.name, f));
+  shown.slice(0, 300).forEach((x) => sel.appendChild(nameOpt(x.id, x.name, "", `  (${x.size_mb} MB)`)));
   if (shown.length > 300) { const o = opt("", `… ほか ${shown.length - 300} 件（絞り込んでください）`); o.disabled = true; sel.appendChild(o); }
   if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
   else if (sel.options.length) sel.selectedIndex = 0;          // 複数行表示の select は、指定しないと未選択になる
