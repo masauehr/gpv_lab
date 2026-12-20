@@ -9,6 +9,8 @@
   header { padding: 14px 20px; background: #fff; border-bottom: 1px solid #ddd; }
   h1 { font-size: 18px; margin: 0 0 4px; }
   header p { margin: 0; font-size: 13px; color: #555; }
+  .about { margin-top: 8px; max-width: 1160px; font-size: 13px; line-height: 1.6; color: #333; background: #fffaf0; border: 1px solid #e6d28a; border-radius: 6px; padding: 8px 12px; }
+  .about p { margin: 2px 0; color: #333; }
   main { max-width: 1200px; margin: 0 auto; padding: 14px 20px 40px; }
   .controls { display: flex; flex-wrap: wrap; gap: 12px; background: #fff; padding: 12px 14px; border: 1px solid #ddd; border-radius: 8px; }
   .controls label { font-size: 12px; color: #555; display: block; margin-bottom: 3px; }
@@ -28,7 +30,12 @@
 <body>
 <header>
   <h1>gpv_lab サンプル: 数値予報GPVの領域確認</h1>
-  <p><span class="tag">サンプル版</span> 決めた領域・要素・時刻だけを表示します。GRIB2から切り出した画像と数値を事前に作って置いています（<a href="https://github.com/masauehr/gpv_lab">gpv_lab</a>）。</p>
+  <p><span class="tag">サンプル版</span> このページは、<b>手元のPCで動くローカルサーバー版</b>（<a href="https://github.com/masauehr/gpv_lab">gpv_lab</a> の Webアプリ）の見本です。</p>
+  <div class="about">
+    <p><b>ローカルサーバー版でできること</b>: GRIB2 データを取得して、要素・時刻・領域を自由に選んで表示し、CSV でダウンロードできます（NOAA GFS・ECMWF は必要な要素だけを取得。京都大学生存圏研究所(RISH)の MSM・GSM も取得可。手元の GRIB2 ファイルも読めます）。</p>
+    <p><b>この公開ページがサンプルである理由</b>: サーバーの実装上の問題で、同じことを公開サーバーでは提供できません。GRIB2 を読む専用の環境（pygrib など）が要り、メモリの使用量が大きく、処理を1件ずつしか実行できないためです。また、RISH の気象庁データは研究・教育目的で、再配布できません。</p>
+    <p>そのため、このページでは NOAA GFS から事前に作った画像と数値を置き、<b>決めた領域・要素・時刻だけ</b>を表示します（このページでは GRIB2 の取得はしません）。</p>
+  </div>
 </header>
 <main>
   <div class="controls">
