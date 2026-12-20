@@ -101,5 +101,5 @@ GitHub Pages で公開する、サーバー不要のサンプル。NOAA GFS 1サ
 - 2026-12-18 Webアプリに外国モデル（GFS・ECMWF IFS/AIFS）のオンデマンド取得を追加
 - 2026-12-18 公開サンプル（静的サイト docs/・生成は sample_site/build.py）を追加し、GitHub Pages で公開
 - 2026-12-18 Webアプリの画面から京大RISH（MSM・GSMなど）を取得できるようにした
-- 2026-12-20 RISH取得の実地確認と画面修正の記録（reports/2026-12-20_rish_fetch_check.md）を追加
+- 2026-12-20 RISH取得の実地確認・画面の改善・ノートブック04の記録（reports/2026-12-20_rish_fetch_check.md）を追加
 - 2026-12-20 ノートブック04（データ構造を確かめながら画像表示・CSV出力。Webアプリと同じ処理）を追加
