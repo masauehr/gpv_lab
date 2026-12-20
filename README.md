@@ -73,6 +73,7 @@ GitHub Pages で公開する、サーバー不要のサンプル。NOAA GFS 1サ
 - 2026-12-18 取得元を京大RISHに決定。pygrib と wgrib2 の読み比べを方法論に追記
 - 2026-12-18 読み比べ記録 #1（msm_wind_fetch の対応範囲・pygrib/wgrib2）を reports/ に追加
 - 2026-12-18 検査ツール gpvtools と通しノートブックを追加。初回実行の記録を reports/ に追加
+- 2026-12-20 RISH取得の実地確認と画面修正の記録（reports/2026-12-20_rish_fetch_check.md）を追加
 - 2026-12-18 Webアプリ・オンデマンド取得・公開サンプルの記録（reports/2026-12-18_webapp_and_public_sample.md）を追加
 - 2026-12-18 気圧面・GSM の読み比べ記録（reports/）を追加。区間の単位に日を追加
 - 2026-12-18 全球(Rgl)の読み比べ記録を追加。格子の混在・最寄り点のタイを判定に追加
