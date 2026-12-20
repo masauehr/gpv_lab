@@ -70,7 +70,7 @@ GitHub Pages で公開する、サーバー不要のサンプル。GSM・MSM・E
 | [#5](reports/2026-12-18_point_check_exercises.md) | 格子点の確認演習 |
 | [#6](reports/2026-12-18_area_distribution_check.md) | 領域の分布図で位置を確認 |
 | [#7](reports/2026-12-18_webapp_and_public_sample.md) | Webアプリ・オンデマンド取得・公開サンプル |
-| [#8](reports/2026-12-20_rish_fetch_check.md) | RISH取得の確認・画面の改善・時系列・ノートブック04 |
+| [#8](reports/2026-12-20_rish_fetch_check.md) | RISH取得の確認・画面の改善・時系列・ノートブック04とその単独化 |
 
 ## 進め方（概要）
 
