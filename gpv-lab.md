@@ -195,6 +195,45 @@ API（`step=auto|整数` で間引き幅、CSV は `thin=1` で間引き出力�
 
 通しの手順は [notebooks/01_inspect_and_fetch.ipynb](notebooks/01_inspect_and_fetch.ipynb)。格子点の時系列・数値表と、緯度経度の指定で正しい格子を取れているかの確認演習は [notebooks/02_point_series_check.ipynb](notebooks/02_point_series_check.ipynb)（記録: [#5](reports/2026-12-18_point_check_exercises.md)）。
 
+### ノートブック04を単独で使う場合の必要ファイルと配置
+
+必要なのは `notebooks/04_data_structure_to_csv.ipynb` と `gpvtools/` の17ファイル。この構成だけを別のフォルダに置き、MSM地上のGRIB2を1つ `data/raw/` に入れて全セルを実行できることを確認した（2026-12-20）。
+
+```
+任意のフォルダ/              … 名前は自由
+├── gpvtools/               … 必須。下の17ファイルをすべて置く
+│   ├── __init__.py         #   パッケージの入口（下のモジュールを読み込むので、欠けると import で止まる）
+│   ├── areaquery.py        #   ファイル一覧・要素一覧・読み取り・切り出し・CSV・画像
+│   ├── areaplot.py         #   地図の描画・領域の定義
+│   ├── units.py            #   表示用の単位換算
+│   ├── rish.py             #   京大RISHの索引と取得
+│   ├── opendata.py         #   GFS・ECMWF の取得
+│   ├── timeseries.py       #   地点の時系列
+│   ├── pgutil.py           #   pygrib のファイルを安全に開閉
+│   ├── config.py           #   wgrib2 の場所を探す
+│   ├── wg2.py              #   wgrib2 の実行と出力の解釈
+│   ├── point.py            #   最寄り格子点・緯度経度の軸
+│   ├── detect.py           #   ファイル形式の判定
+│   ├── thermo.py           #   相当温位などの計算
+│   ├── pg.py               #   （以下4つは直接使わないが、__init__.py が読み込む）
+│   ├── compare.py
+│   ├── nc.py
+│   └── exercises.py
+├── notebooks/              … 必須。この1つ下の階層に置く
+│   └── 04_data_structure_to_csv.ipynb
+└── data/                   … 無くてよい（実行すると作られる）
+    ├── raw/                #   GRIB2（手元のファイルはここに置く。京大RISHの取得先）
+    ├── cache/od/           #   GFS・ECMWF の取得済みデータ
+    └── csv/                #   保存した CSV
+```
+
+- ノートブックは 1 つ上のフォルダから `gpvtools` を読み込み、`../data/` を読み書きする。`gpvtools/` と `notebooks/` は同じ階層に並べる。
+- 名前が同じなら、リポジトリを丸ごとクローンしてもよい（ほかのフォルダは、このノートブックには要らない）。
+- ファイルとは別に、 Python のライブラリと wgrib2 が要る（`xarray`・`netCDF4` は、このノートブックでは不要）。
+- ノートブックには作成時のカーネル名 `met_env_310` が記録されている。別の環境では、開いたときにカーネルを選び直す。
+
+必要なもの: Python 3.x と `pygrib` `numpy` `pandas` `matplotlib` `cartopy` `shapely` `jinja2` `jupyter`、wgrib2（環境変数 `GPVLAB_WGRIB2` → `~/WXBC/wgrib2/wgrib2` → `PATH` の順に探す）。
+
 ## 7. 注意
 
 - 気象庁データの利用規約を遵守する。
