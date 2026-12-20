@@ -150,9 +150,12 @@ gpv_lab/
 │   ├── exercises.py #   確認演習 E1〜E8（正しい格子を取れているか）
 │   ├── thermo.py    #   相当温位・気圧からの地形高度の推定
 │   ├── areaplot.py  #   領域の分布図＋格子点値（色＋数値）・外部の陸地との位置確認
+│   ├── opendata.py  #   GFS・ECMWF IFS/AIFS のオンデマンド範囲取得（出典表示・再試行・上限）
 │   ├── areaquery.py #   領域の数値の取り出し・統計・CSV・画像・位置確認（Webアプリの中身）
 │   └── pgutil.py    #   pygrib を読み切ってから閉じる（途中で閉じると後続の読み取りで異常終了するため）
 ├── webapp/          # 領域の数値ビューア（標準ライブラリのサーバー server.py ＋ static/index.html。127.0.0.1:8797）
+├── sample_site/     # 公開サンプルの生成（build.py）
+├── docs/            # 公開サンプル（生成物。GitHub Pages）
 ├── notebooks/       # 01_inspect_and_fetch（確認しながら取得）・02_point_series_check（格子点の時系列と確認演習）・03_area_distribution_check（領域の分布図と格子点値で位置を確認）
 ├── tests/           # 単体テスト（python -m unittest discover -s tests）
 ├── reports/         # 検査・読み比べの記録（md）
@@ -185,6 +188,7 @@ gt.exercises.run_all(path)                   # 確認演習 E1〜E8
 Webアプリ（領域の数値を表示・画像確認・CSV）: `python -m webapp.server` → http://127.0.0.1:8797/。
 API（`step=auto|整数` で間引き幅、CSV は `thin=1` で間引き出力）: `/api/files`・`/api/catalog`・`/api/area`（JSON）・`/api/image.png`・`/api/csv?format=long|matrix&meta=1`・`/api/placement`。
 ファイルはパスでなく id で指定（一覧に出たものだけ読める）。pygrib・matplotlib を使うため処理は1つずつ（ロック）。公開サーバー向きではない。
+取得元はローカル・オンデマンド（`/api/od/*`）・京大RISH（`/api/rish/*`、取得の開始は POST と独自ヘッダ）の3つ。公開版は静的サンプル（`docs/`）のみで、`python sample_site/build.py` で作り直す。
 
 通しの手順は [notebooks/01_inspect_and_fetch.ipynb](notebooks/01_inspect_and_fetch.ipynb)。格子点の時系列・数値表と、緯度経度の指定で正しい格子を取れているかの確認演習は [notebooks/02_point_series_check.ipynb](notebooks/02_point_series_check.ipynb)（記録: [#5](reports/2026-12-18_point_check_exercises.md)）。
 
