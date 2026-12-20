@@ -31,6 +31,7 @@ from gpvtools import areaquery as aq
 from gpvtools import areaplot as ap
 from gpvtools import opendata as od
 from gpvtools import rish
+from gpvtools import units
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = Path(__file__).resolve().parent / "static"
@@ -212,7 +213,7 @@ class Handler(BaseHTTPRequestHandler):
         box = self._box()
         try:
             raw = self._od_field(src[1], key, vt) if src[0] == "od" else aq.get_field(src[1], key, vt)
-            fld = aq.extend_for_box(raw, box)
+            fld = aq.extend_for_box(units.display_field(raw), box)
             lab, lob, vb = aq.region_arrays(fld, box)
         except (ValueError, KeyError) as e:
             raise ApiError(str(e))
@@ -239,7 +240,7 @@ class Handler(BaseHTTPRequestHandler):
         j = aq.vt_labels(vt)
         m = {"file": self._name(src), "element": fld["label"], "unit": fld["unit"], "valid_time_utc": j["utc"],
              "valid_time_jst": j["jst"], "region_w_e_s_n": ",".join(f"{x:g}" for x in box),
-             "note": "値はGRIB2の値そのもの（計算要素を除き単位換算なし）。格子は北→南・西→東"}
+             "note": "値はGRIB2の格子点の値（気温は℃・気圧はhPaに換算。ほかは計算要素を除き換算なし）。格子は北→南・西→東"}
         att = self._attribution(src)
         if att:
             m["source_and_license"] = att
@@ -370,6 +371,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/catalog":
             src = self._source()
             cat = od.catalog(*src[1]) if src[0] == "od" else aq.element_catalog(src[1])
+            cat = dict(cat, elements=[units.display_element(e) for e in cat["elements"]])   # 写し（元の一覧は使い回される）
             for e in cat["elements"]:
                 iv = set(e.get("vt_interval", []))
                 e["vt_labels"] = [dict(aq.vt_labels(v), interval=(v in iv)) for v in e["vts"]]
@@ -406,7 +408,7 @@ class Handler(BaseHTTPRequestHandler):
                 if meta is not None:
                     meta["thinning"] = f"{k}格子おき（格子点そのものの値。平均ではない）"
             text = aq.to_csv(lab, lob, vb, fmt, meta)
-            safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in key.replace("g:", "").replace("d:", "d_").replace("o:", ""))[:60]
+            safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in units.hpa_text(key).replace("g:", "").replace("d:", "d_").replace("o:", ""))[:60]
             name = f"gpv_{safe}_{vt}_{fmt}.csv"
             return self._send(200, text.encode("utf-8"), "text/csv; charset=utf-8",
                               {"Content-Disposition": f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}"})
