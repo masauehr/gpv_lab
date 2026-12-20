@@ -84,7 +84,7 @@
       <p class="note" id="rInfo"></p>
       <button type="button" id="rFetch" disabled>このファイルを取得する</button>
       <progress id="rProg" class="hidden" max="100" value="0" style="width:100%"></progress>
-      <p class="note">京大RISHのアーカイブは<b>研究・教育目的</b>で、<b>再配布できません</b>。取得したファイルは手元（data/raw）にだけ保存します。1ファイル1GBまで・1時間10回まで・通勤時間帯（16:50〜19:30）は取得しません。</p>
+      <p class="note">京大RISHのアーカイブは<b>研究・教育目的</b>で、<b>再配布できません</b>。取得したファイルは手元（data/raw）にだけ保存します。1ファイル1GBまで・1時間10回まで・通勤時間帯（16:50〜19:30）はネット切れに注意してください。</p>
     </div>
     <div id="viewBox">
     <label for="elFilter">要素（名前で絞り込み）</label>
@@ -217,10 +217,11 @@ async function rishInfo() {
   if (!$("rFile").value) return;
   try {
     const i = await (await api("/api/rish/info", rishParams())).json();
-    const note = i.downloaded ? "取得済みです（そのまま使えます）" : (i.quiet ? "※いまは通勤時間帯のため取得できません" : "取得できます");
+    const note = i.downloaded ? "取得済みです（そのまま使えます）" : (i.quiet ? "取得できます（注意: いまは通勤時間帯。移動でネットが切れると失敗します）" : "取得できます");
     $("rInfo").textContent = `${i.name}\nサイズ ${i.size ? mb(i.size) : "不明"}／空き ${mb(i.free_bytes)}。${note}`;
-    $("rFetch").disabled = i.downloaded ? false : i.quiet;
+    $("rFetch").disabled = false;
     $("rFetch").textContent = i.downloaded ? "このファイルを使う" : "このファイルを取得する";
+    $("rFetch").dataset.quiet = i.quiet ? "1" : "";
     $("rFetch").dataset.size = i.size || 0; $("rFetch").dataset.downloaded = i.downloaded ? "1" : "";
   } catch (e) { $("rInfo").textContent = "サイズを確認できません: " + e.message; }
 }
@@ -233,7 +234,7 @@ async function rishFetch() {
   const name = $("rFile").value;
   if ($("rFetch").dataset.downloaded) return rishUse(name);
   const size = Number($("rFetch").dataset.size);
-  if (!confirm(`${name}\n${size ? mb(size) : "サイズ不明"} を京大RISHから取得して data/raw に保存します。よろしいですか？`)) return;
+  if (!confirm(`${name}\n${size ? mb(size) : "サイズ不明"} を京大RISHから取得して data/raw に保存します。${$("rFetch").dataset.quiet ? "\n（通勤時間帯です。ネットが切れると取得に失敗します）" : ""}よろしいですか？`)) return;
   setError("");
   const r = await post("/api/rish/fetch", rishParams());
   if (!r.ok) { let m = r.status + ""; try { m = (await r.json()).error; } catch (_) {} return setError("取得できません: " + m); }

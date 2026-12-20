@@ -76,10 +76,13 @@ class TestRishApi(unittest.TestCase):
         s, _ = call(self.base, "/api/rish/fetch" + self.q(name=NAME), "POST")
         self.assertEqual(s, 403)
 
-    def test_通勤時間帯は取得しない(self):
-        with mock.patch.object(sv, "in_quiet_hours", lambda now=None: True):
-            s, j = call(self.base, "/api/rish/fetch" + self.q(name=NAME), "POST", {"X-GPVLab": "1"})
-        self.assertEqual(s, 409); self.assertIn("通勤", j["error"])
+    def test_通勤時間帯でも手動の取得はできる(self):
+        with mock.patch.object(sv, "in_quiet_hours", lambda now=None: True), \
+             mock.patch.object(sv.rish, "fetch_file", lambda *a, **k: {"status": "ok"}):
+            s, info = call(self.base, "/api/rish/info" + self.q(name=NAME))
+            self.assertTrue(info["quiet"])                                     # 注意は画面に出す
+            s, _ = call(self.base, "/api/rish/fetch" + self.q(name=NAME), "POST", {"X-GPVLab": "1"})
+        self.assertEqual(s, 200)
 
     def test_大きすぎるファイルは取らない(self):
         with mock.patch.object(sv.rish, "head_size", lambda url, **k: sv.RISH_MAX_BYTES + 1):

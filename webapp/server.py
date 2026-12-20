@@ -8,7 +8,7 @@
 - オンデマンド（試作）: NOAA GFS・ECMWF IFS/AIFS を、必要な要素だけ範囲取得して使う（gpvtools/opendata.py）。
   取得先は固定の公開バケット2つだけ。
 - 京大RISH（MSM・GSM など・研究/教育目的）の取得: 画面の「京大RISHから取得」。その日の索引に載るファイルだけを data/raw へ取る
-  （1ファイル1GBまで・空き5GB確保・1時間10回・通勤時間帯16:50〜19:30は取得しない・1件ずつ裏で実行）。`--no-rish` で無効。1要素 0.3〜0.9MB。`--no-opendata` で無効化、`--od-rate N` で IP別の取得回数（1時間あたり）を変更。
+  （1ファイル1GBまで・空き5GB確保・1時間10回・1件ずつ裏で実行。通勤時間帯16:50〜19:30は注意を表示）。`--no-rish` で無効。1要素 0.3〜0.9MB。`--no-opendata` で無効化、`--od-rate N` で IP別の取得回数（1時間あたり）を変更。
 - ファイルはパスでなく id で指定する（一覧に出たものしか読めない）。
 - pygrib・matplotlib は並行に使うと不安定なので、処理は1つずつ（ロック）。
 """
@@ -50,13 +50,11 @@ RAW_DIR = ROOT / "data" / "raw"
 RISH_NAME_RE = re.compile(r"^[A-Za-z0-9_.\-]+_grib2\.bin$")
 RISH_MAX_BYTES = 1_000_000_000            # 1ファイルの上限（これを超えるものは取らない）
 RISH_MIN_FREE = 5_000_000_000             # 取得後に空きを5GB以上残す
-QUIET_JST = ((16, 50), (19, 30))          # 通勤でMacのネットが切れる時間帯（この間は取得しない）
+QUIET_JST = ((16, 50), (19, 30))          # 通勤でMacのネットが切れる時間帯（手動の取得は止めず、画面で注意するだけ）
 
 
 def in_quiet_hours(now: dt.datetime | None = None) -> bool:
-    """JST の 16:50〜19:30 なら True（環境変数 GPVLAB_ALLOW_QUIET=1 で無効）。"""
-    if os.environ.get("GPVLAB_ALLOW_QUIET") == "1":
-        return False
+    """JST の 16:50〜19:30 なら True。"""
     now = now or dt.datetime.now(dt.timezone(dt.timedelta(hours=9)))
     hm = (now.hour, now.minute)
     return QUIET_JST[0] <= hm < QUIET_JST[1]
@@ -335,8 +333,6 @@ class Handler(BaseHTTPRequestHandler):
             d = self._rish_date(); name = self._rish_name(d)
             if (RAW_DIR / name).exists():
                 return self._json({"state": "done", "name": name, "result": {"status": "skip(既存)"}})
-            if in_quiet_hours():
-                raise ApiError("通勤時間帯（16:50〜19:30）はMacのネットが切れるため、取得しません。時間をずらしてください", 409)
             url = rish.day_url(d) + name
             try:
                 size = rish.head_size(url)
