@@ -11,10 +11,20 @@
   header p { margin: 0; font-size: 13px; color: #555; }
   .about { margin-top: 8px; max-width: 1160px; font-size: 13px; line-height: 1.6; color: #333; background: #fffaf0; border: 1px solid #e6d28a; border-radius: 6px; padding: 8px 12px; }
   .about p { margin: 2px 0; color: #333; }
-  main { max-width: 1200px; margin: 0 auto; padding: 14px 20px 40px; }
-  .controls { display: flex; flex-wrap: wrap; gap: 12px; background: #fff; padding: 12px 14px; border: 1px solid #ddd; border-radius: 8px; }
-  .controls label { font-size: 12px; color: #555; display: block; margin-bottom: 3px; }
-  select, button { font-size: 14px; padding: 5px 8px; }
+  main { max-width: 1280px; margin: 0 auto; padding: 14px 20px 40px; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  main > div { min-width: 0; }
+  .controls { background: #fff; padding: 12px 14px; border: 1px solid #ddd; border-radius: 8px; }
+  .controls label { font-size: 12px; color: #555; display: block; margin: 8px 0 3px; }
+  .controls select, .controls input[type=number] { width: 100%; box-sizing: border-box; }
+  .controls .check { display: flex; gap: 6px; align-items: center; font-size: 13px; color: #222; margin: 3px 0; }
+  .row { display: flex; gap: 8px; } .row > div { flex: 1; min-width: 0; }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  select, button, input[type=number] { font-size: 14px; padding: 5px 8px; }
+  .primary { background: #2b6cb0; border: 1px solid #2b6cb0; color: #fff; border-radius: 5px; }
+  .hidden { display: none !important; }
+  #chart svg { width: 100%; height: auto; display: block; }
+  .first { margin-top: 0 !important; }
   .card { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 12px; margin-top: 12px; }
   img { max-width: 100%; height: auto; display: block; }
   .stats { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; margin: 0 0 8px; }
@@ -32,26 +42,51 @@
   <h1>gpv_lab サンプル: 数値予報GPVの領域確認</h1>
   <p><span class="tag">サンプル版</span> このページは、<b>手元のPCで動くローカルサーバー版</b>（<a href="https://github.com/masauehr/gpv_lab">gpv_lab</a> の Webアプリ）の見本です。</p>
   <div class="about">
-    <p><b>ローカルサーバー版でできること</b>: <b>GSM・MSM・ECMWF・GFS などの GRIB2 データを取得して表示</b>し、要素・時刻・領域を自由に選んで CSV でダウンロードできます（GSM・MSM は京都大学生存圏研究所(RISH)から、ECMWF（IFS・AIFS）・NOAA GFS は公開データから必要な要素だけを取得。手元の GRIB2 ファイルも読めます）。</p>
+    <p><b>ローカルサーバー版でできること</b>: <b>GSM・MSM・ECMWF・GFS などの GRIB2 データを取得して表示</b>し、要素・時刻・領域を自由に選んで CSV でダウンロードできます（地点の時系列グラフも表示）（GSM・MSM は京都大学生存圏研究所(RISH)から、ECMWF（IFS・AIFS）・NOAA GFS は公開データから必要な要素だけを取得。手元の GRIB2 ファイルも読めます）。</p>
     <p><b>この公開ページがサンプルである理由</b>: サーバーの実装上の問題で、同じことを公開サーバーでは提供できません。GRIB2 を読む専用の環境（pygrib など）が要り、メモリの使用量が大きく、処理を1件ずつしか実行できないためです。また、RISH の気象庁データは研究・教育目的で、再配布できません。</p>
-    <p>そのため、このページでは NOAA GFS から事前に作った画像と数値を置き、<b>決めた領域・要素・時刻だけ</b>を表示します（このページでは GRIB2 の取得はしません）。</p>
+    <p>そのため、このページでは NOAA GFS から事前に作った画像と数値を置き、<b>決めた領域・要素・時刻だけ</b>を表示します（平面図と、領域内の地点の時系列）（このページでは GRIB2 の取得はしません）。</p>
   </div>
 </header>
 <main>
   <div class="controls">
-    <div><label for="region">領域</label><select id="region"></select></div>
-    <div><label for="element">要素</label><select id="element"></select></div>
-    <div><label for="step">有効時刻</label><select id="step"></select></div>
-    <div><label>&nbsp;</label><button id="csvLong">CSV（縦持ち）</button> <button id="csvMatrix">CSV（行列）</button></div>
+    <label class="first">表示する内容</label>
+    <label class="check"><input type="radio" name="view" value="map" checked> 平面図（領域）</label>
+    <label class="check"><input type="radio" name="view" value="series"> 地点の時系列</label>
+    <label for="region">領域</label><select id="region"></select>
+    <label for="element">要素</label><select id="element"></select>
+    <div id="mapCtl">
+      <label for="step">有効時刻</label><select id="step"></select>
+      <div class="btns"><button type="button" id="csvLong">CSV（縦持ち）</button><button type="button" id="csvMatrix">CSV（行列）</button></div>
+    </div>
+    <div id="seriesCtl" class="hidden">
+      <div class="row">
+        <div><label for="pLat">緯度</label><input type="number" id="pLat" step="0.01"></div>
+        <div><label for="pLon">経度</label><input type="number" id="pLon" step="0.01"></div>
+      </div>
+      <div class="btns" id="places"></div>
+      <div class="btns"><button type="button" class="primary" id="pGo">時系列を表示</button><button type="button" id="pCsv">時系列のCSV</button></div>
+      <p class="note">選んだ領域の中の地点を指定します。値は最寄り格子点（0.25°間隔）の値です（内挿はしません）。</p>
+    </div>
   </div>
-  <div class="card">
-    <img id="img" alt="分布図と格子点値">
-    <p class="note" id="attr"></p>
-  </div>
-  <div class="card">
-    <div class="stats" id="stats"></div>
-    <div class="scroll"><table id="tbl"></table></div>
-    <p class="note">数値は GRIB2 の格子点の値（要素によって単位換算・計算あり）。上が北、左が西。色は表内の最小〜最大に対応。</p>
+  <div>
+    <div id="mapOut">
+      <div class="card first">
+        <img id="img" alt="分布図と格子点値">
+        <p class="note attr"></p>
+      </div>
+      <div class="card">
+        <div class="stats" id="stats"></div>
+        <div class="scroll"><table id="tbl"></table></div>
+        <p class="note">数値は GRIB2 の格子点の値（要素によって単位換算・計算あり）。上が北、左が西。色は表内の最小〜最大に対応。</p>
+      </div>
+    </div>
+    <div id="seriesOut" class="hidden">
+      <div class="card first">
+        <div id="chart"></div>
+        <div class="scroll"><table id="ptbl"></table></div>
+        <p class="note attr"></p>
+      </div>
+    </div>
   </div>
 </main>
 <script>
@@ -70,6 +105,12 @@
     M.steps.forEach((s) => $("step").appendChild(opt(s.step, s.utc + "（" + s.jst + "） +" + s.step + "h")));
     $("step").value = M.steps[Math.min(2, M.steps.length - 1)].step;
     ["region", "element", "step"].forEach((id) => $(id).addEventListener("change", show));
+    $("region").addEventListener("change", () => { setPlaces(); if (isSeries()) series(); });
+    $("element").addEventListener("change", () => { if (isSeries()) series(); });
+    document.querySelectorAll('input[name="view"]').forEach((r) => r.addEventListener("change", applyView));
+    $("pGo").addEventListener("click", series);
+    $("pCsv").addEventListener("click", seriesCsv);
+    setPlaces();
     $("csvLong").addEventListener("click", () => csv("long"));
     $("csvMatrix").addEventListener("click", () => csv("matrix"));
     show();
@@ -101,7 +142,7 @@
       }).join("") + "</tr>";
     });
     $("tbl").innerHTML = h;
-    $("attr").textContent = M.model_label + " " + M.cycle.slice(0, 8) + " " + M.cycle.slice(8) + "UTC 初期値。" + M.attribution;
+    document.querySelectorAll(".attr").forEach((a) => { a.textContent = M.model_label + " " + M.cycle.slice(0, 8) + " " + M.cycle.slice(8) + "UTC 初期値。" + M.attribution; });
   }
 
   function csv(kind) {
@@ -122,6 +163,89 @@
     const blob = new Blob(["﻿" + meta.concat(body).join("\n") + "\n"], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = "gpv_sample_" + r + "_" + e + "_" + s + "_" + kind + ".csv"; a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  /* ---- 地点の時系列: 置いてある各時刻の数値JSONから、最寄り格子点の値を取り出して並べる ---- */
+  const PLACES = { okinawa: [["那覇", 26.21, 127.68], ["名護", 26.59, 127.98]], kanto: [["東京", 35.69, 139.75], ["甲府", 35.66, 138.57], ["松本", 36.24, 137.97]] };
+  let SERIES = null;
+  const isSeries = () => document.querySelector('input[name="view"]:checked').value === "series";
+  function setPlaces() {
+    const list = PLACES[$("region").value] || [];
+    $("places").innerHTML = "";
+    list.forEach(([name, lat, lon]) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = name;
+      b.addEventListener("click", () => { $("pLat").value = lat; $("pLon").value = lon; series(); });
+      $("places").appendChild(b);
+    });
+    if (list.length) { $("pLat").value = list[0][1]; $("pLon").value = list[0][2]; }
+  }
+  function applyView() {
+    const se = isSeries();
+    $("mapCtl").classList.toggle("hidden", se); $("seriesCtl").classList.toggle("hidden", !se);
+    $("mapOut").classList.toggle("hidden", se); $("seriesOut").classList.toggle("hidden", !se);
+    if (se) series();
+  }
+  async function series() {
+    SERIES = null; $("chart").innerHTML = ""; $("ptbl").innerHTML = ""; $("pCsv").disabled = true;
+    const r = $("region").value, e = $("element").value, lat = parseFloat($("pLat").value), lon = parseFloat($("pLon").value);
+    const el = M.elements.find((x) => x.id === e), points = [];
+    let grid = null;
+    for (const st of M.steps) {
+      const d = await (await fetch("data/" + r + "_" + e + "_" + pad(st.step) + ".json")).json();
+      const near = (a, v) => a.reduce((best, x, i) => (Math.abs(x - v) < Math.abs(a[best] - v) ? i : best), 0);
+      const j = near(d.lat, lat), i = near(d.lon, lon);
+      if (!(Math.abs(d.lat[j] - lat) <= 0.125 && Math.abs(d.lon[i] - lon) <= 0.125)) {
+        $("chart").innerHTML = "<p class='note'>指定した地点は、この領域のデータの範囲の外です（緯度 " + Math.min(...d.lat) + "〜" + Math.max(...d.lat) +
+          "、経度 " + Math.min(...d.lon) + "〜" + Math.max(...d.lon) + "）。</p>";
+        return;
+      }
+      grid = { lat: d.lat[j], lon: d.lon[i] };
+      points.push(Object.assign({ value: d.values[j][i] }, st));
+    }
+    if (r !== $("region").value || e !== $("element").value) return;       // 読み込み中に条件が変わった
+    SERIES = { el, grid, points, lat, lon, region: r };
+    $("pCsv").disabled = false;
+    drawSeries();
+  }
+  const vtMs = (v) => Date.UTC(+v.slice(0, 4), +v.slice(4, 6) - 1, +v.slice(6, 8), +v.slice(8, 10));
+  function jstShort(v) { const d = new Date(vtMs(v) + 9 * 3600000); return (d.getUTCMonth() + 1) + "/" + d.getUTCDate() + " " + d.getUTCHours() + "時"; }
+  function drawSeries() {
+    const s = SERIES, pts = s.points.filter((p) => p.value !== null), W = 900, H = 320, L = 64, R = 36, T = 34, B = 34;
+    if (!pts.length) { $("chart").innerHTML = "<p class='note'>値がありません（欠損）</p>"; return; }
+    let lo = Math.min(...pts.map((p) => p.value)), hi = Math.max(...pts.map((p) => p.value));
+    if (hi - lo < 1e-9) { hi += 1; lo -= 1; }
+    const pad2 = (hi - lo) * 0.08; hi += pad2; lo -= pad2;
+    const t0 = vtMs(s.points[0].vt), t1 = vtMs(s.points[s.points.length - 1].vt);
+    const X = (v) => L + 8 + (vtMs(v) - t0) / (t1 - t0 || 1) * (W - L - R - 16), Y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
+    const raw = (hi - lo) / 5, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+    const tick = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * mag, digits = Math.max(0, -Math.floor(Math.log10(tick) + 1e-9));
+    let h = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="地点の時系列グラフ" font-size="12">' +
+      '<text x="' + L + '" y="18" font-size="13" fill="#222">' + s.el.label + "　格子点 " + s.grid.lat.toFixed(2) + "N " + s.grid.lon.toFixed(2) + "E</text>";
+    for (let v = Math.ceil(lo / tick) * tick; v <= hi + tick * 1e-6; v += tick)
+      h += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#e3e6ea"/><text x="' + (L - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end" fill="#555">' + v.toFixed(digits) + "</text>";
+    h += '<text x="12" y="' + (H / 2) + '" transform="rotate(-90 12 ' + (H / 2) + ')" text-anchor="middle" fill="#555">' + s.el.unit + "</text>";
+    s.points.forEach((p) => { h += '<text x="' + X(p.vt) + '" y="' + (H - B + 18) + '" text-anchor="middle" fill="#555">' + jstShort(p.vt) + "</text>"; });
+    h += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - B) + '" y2="' + (H - B) + '" stroke="#888"/>';
+    h += '<polyline fill="none" stroke="#2b6cb0" stroke-width="2" points="' + pts.map((p) => X(p.vt) + "," + Y(p.value)).join(" ") + '"/>';
+    pts.forEach((p) => { h += '<circle cx="' + X(p.vt) + '" cy="' + Y(p.value) + '" r="4" fill="#2b6cb0"><title>' + jstShort(p.vt) + " JST: " + p.value.toFixed(2) + " " + s.el.unit + "</title></circle>"; });
+    $("chart").innerHTML = h + "</svg>";
+    $("ptbl").innerHTML = "<tr><th>有効時刻（UTC）</th><th>日本時間</th><th>値 [" + s.el.unit + "]</th></tr>" +
+      s.points.map((p) => "<tr><td>" + p.utc + "</td><td>" + p.jst + "</td><td>" + (p.value === null ? "" : p.value.toFixed(2)) + "</td></tr>").join("");
+  }
+  function seriesCsv() {
+    const s = SERIES;
+    if (!s) return;
+    const meta = ["# file: " + M.model_label + " " + M.cycle + "UTC", "# element: " + s.el.label, "# unit: " + s.el.unit,
+      "# requested_lat_lon: " + s.lat + "," + s.lon, "# grid_lat_lon: " + s.grid.lat + "," + s.grid.lon, "# source_and_license: " + M.attribution];
+    const body = ["valid_time_utc,valid_time_jst,value"].concat(s.points.map((p) => p.vt + "," + p.jst + "," + (p.value === null ? "" : p.value)));
+    save(meta.concat(body), "gpv_sample_series_" + s.region + "_" + s.el.id + ".csv");
+  }
+  function save(lines, name) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\n") + "\n"], { type: "text/csv;charset=utf-8" }));
+    a.download = name; a.click();
     URL.revokeObjectURL(a.href);
   }
   init();
