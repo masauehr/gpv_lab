@@ -156,7 +156,7 @@ gpv_lab/
 ├── webapp/          # 領域の数値ビューア（標準ライブラリのサーバー server.py ＋ static/index.html。127.0.0.1:8797）
 ├── sample_site/     # 公開サンプルの生成（build.py）
 ├── docs/            # 公開サンプル（生成物。GitHub Pages）
-├── notebooks/       # 01_inspect_and_fetch（確認しながら取得）・02_point_series_check（格子点の時系列と確認演習）・03_area_distribution_check（領域の分布図と格子点値で位置を確認）
+├── notebooks/       # 01_inspect_and_fetch（確認しながら取得）・02_point_series_check（格子点の時系列と確認演習）・03_area_distribution_check（領域の分布図と格子点値で位置を確認）・04_data_structure_to_csv（GRIB2の構造を確かめながら画像表示・CSV出力）
 ├── tests/           # 単体テスト（python -m unittest discover -s tests）
 ├── reports/         # 検査・読み比べの記録（md）
 └── data/            # 取得データ・変換結果・manifest（.gitignore。コミットしない）
@@ -231,3 +231,4 @@ API（`step=auto|整数` で間引き幅、CSV は `thin=1` で間引き出力�
 - 2026-12-18 画面から京大RISHのMSM・GSMを取得できるようにした（取得元「京大RISHから取得」）。日付→一覧→サイズ確認→取得→表示。取得は既存の `rish.fetch_file`（.part→サイズ・形式・wgrib2検査→確定）を裏スレッドで1件ずつ実行し、画面は進捗を見に来る。守るもの: その日の索引にある名前だけ・1GB上限・空き5GB・1時間10回・通勤時間帯16:50〜19:30は取得しない・POSTは独自ヘッダ（CSRF対策）。実RISHで一覧278件・サイズ確認・時間帯の拒否は確認、実ダウンロードは通勤時間帯のため未実施。テスト89件OK
 - 2026-12-20 RISH取得の通勤時間帯ガードを「取得しない」から「注意を表示」に変更（手動の操作は止めない。定期ジョブ停止の共通ルールと同じ扱い）
 - 2026-12-20 Webアプリの表示を ℃・hPa に統一（温度 K→℃、気圧 Pa→hPa、気圧面 mb→hPa。相当温位は K）。換算は出力の直前だけ（gpvtools/units.py）
+- 2026-12-20 ノートブック04を追加。Webアプリと同じ関数を1段ずつ実行し、GRIB2の節構造（JMA MSMは1メッセージ内で節4〜7が繰り返す）、配列と緯度経度の対応、切り出し、換算、画像、CSVの読み戻し照合までを確認する

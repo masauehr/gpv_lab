@@ -20,6 +20,7 @@
     01_inspect_and_fetch.ipynb   ... 中身を確認しながら取得する通し手順（手元の検査、または `ONLINE = True` でRISHから検査つき取得）
     02_point_series_check.ipynb  ... 格子点の時系列・数値表と、緯度経度の指定で正しい格子を取れているかの確認演習
     03_area_distribution_check.ipynb ... 沖縄本島・関東〜中部山岳の気温・相当温位の分布図と格子点値(色+数値)を並べ、海岸線との位置関係で確かめる
+    04_data_structure_to_csv.ipynb ... Webアプリと同じ処理をノートブックで。GRIB2の節構造→要素一覧→配列と緯度経度→切り出し→画像→CSV（読み戻して一致確認）
 
 道具は `gpvtools/`。単体テストは `python -m unittest discover -s tests`（通信テストは `GPVLAB_NETWORK=1`）。
 
@@ -101,3 +102,4 @@ GitHub Pages で公開する、サーバー不要のサンプル。NOAA GFS 1サ
 - 2026-12-18 公開サンプル（静的サイト docs/・生成は sample_site/build.py）を追加し、GitHub Pages で公開
 - 2026-12-18 Webアプリの画面から京大RISH（MSM・GSMなど）を取得できるようにした
 - 2026-12-20 RISH取得の実地確認と画面修正の記録（reports/2026-12-20_rish_fetch_check.md）を追加
+- 2026-12-20 ノートブック04（データ構造を確かめながら画像表示・CSV出力。Webアプリと同じ処理）を追加
