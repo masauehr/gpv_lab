@@ -150,6 +150,8 @@ gpv_lab/
 │   ├── exercises.py #   確認演習 E1〜E8（正しい格子を取れているか）
 │   ├── thermo.py    #   相当温位・気圧からの地形高度の推定
 │   ├── areaplot.py  #   領域の分布図＋格子点値（色＋数値）・外部の陸地との位置確認
+│   ├── units.py     #   表示用の単位換算（℃・hPa。読み取りと計算はGRIB2の単位のまま）
+│   ├── config.py    #   外部ツール（wgrib2 など）の場所の解決
 │   ├── opendata.py  #   GFS・ECMWF IFS/AIFS のオンデマンド範囲取得（出典表示・再試行・上限）
 │   ├── timeseries.py #  指定地点の時系列（最寄り格子点。続きのファイルを連結）
 │   ├── areaquery.py #   領域の数値の取り出し・統計・CSV・画像・位置確認（Webアプリの中身）
@@ -187,7 +189,7 @@ gt.exercises.run_all(path)                   # 確認演習 E1〜E8
 ```
 
 Webアプリ（領域の数値を表示・画像確認・CSV）: `python -m webapp.server` → http://127.0.0.1:8797/。
-API（`step=auto|整数` で間引き幅、CSV は `thin=1` で間引き出力）: `/api/files`・`/api/catalog`・`/api/area`（JSON）・`/api/image.png`・`/api/csv?format=long|matrix&meta=1`・`/api/placement`。
+API（`step=auto|整数` で間引き幅、CSV は `thin=1` で間引き出力）: `/api/files`・`/api/catalog`・`/api/area`（JSON）・`/api/image.png`・`/api/csv?format=long|matrix&meta=1`・`/api/placement`・`/api/series`（手元のファイルの地点時系列）・`/api/point`（オンデマンドの1時刻の地点値）。
 ファイルはパスでなく id で指定（一覧に出たものだけ読める）。pygrib・matplotlib を使うため処理は1つずつ（ロック）。公開サーバー向きではない。
 取得元はローカル・オンデマンド（`/api/od/*`）・京大RISH（`/api/rish/*`、取得の開始は POST と独自ヘッダ）の3つ。公開版は静的サンプル（`docs/`）のみで、`python sample_site/build.py` で作り直す。
 
@@ -206,7 +208,7 @@ API（`step=auto|整数` で間引き幅、CSV は `thin=1` で間引き出力�
 - 次に読み比べる対象（面的統計 `mmsd`・長期予報系 `cps`・波浪 GWM/CWM）
 - 一致の基準（値の許容差。現状は相対 5e-5、wgrib2 の表示桁による）
 - 積算・平均の時刻基準（区間の終わりに揃える）を取得物の標準にするか
-- 可視化の形（静止画か、Webか）
+- 可視化の形 → 決定: ローカルはWebアプリとノートブック04、公開は静的サンプル（2026-12-18〜20）
 - オンデマンド取得の公開版化（現状は手元用の試作。公開するなら取得元ホストの固定・回数制限・Renderのメモリ/時間・出典表示の確認が要る）
 
 ## 履歴
