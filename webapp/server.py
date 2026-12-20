@@ -74,7 +74,12 @@ class RishJob:
             st = dict(self.state)
         if st.get("state") == "running":
             part = RAW_DIR / (st["name"] + ".part")
-            st["done_bytes"] = part.stat().st_size if part.exists() else 0
+            done = RAW_DIR / st["name"]
+            st["verifying"] = done.exists()     # 受信が終わり .part から改名された後は、検査（SHA-256）中
+            if st["verifying"]:
+                st["done_bytes"] = done.stat().st_size
+            else:
+                st["done_bytes"] = part.stat().st_size if part.exists() else 0
         return st
 
     def start(self, url: str, name: str, size: int | None) -> bool:

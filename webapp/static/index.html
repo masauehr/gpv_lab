@@ -85,6 +85,7 @@
       <progress id="rProg" class="hidden" max="100" value="0" style="width:100%"></progress>
       <p class="note">京大RISHのアーカイブは<b>研究・教育目的</b>で、<b>再配布できません</b>。取得したファイルは手元（data/raw）にだけ保存します。1ファイル1GBまで・1時間10回まで・通勤時間帯（16:50〜19:30）は取得しません。</p>
     </div>
+    <div id="viewBox">
     <label for="elFilter">要素（名前で絞り込み）</label>
     <input type="text" id="elFilter" placeholder="例: 気温 / TMP / 500">
     <select id="element"></select>
@@ -103,6 +104,7 @@
     <label for="cmap">配色</label>
     <select id="cmap"><option>turbo</option><option>viridis</option><option>coolwarm</option><option>terrain</option><option>Blues</option><option>YlOrRd</option></select>
     <div class="actions"><button class="primary" id="go">表示</button><span id="status"></span></div>
+    </div>
     <div id="error"></div>
     <p class="note">広い領域は、数値表・画像の数値を「k格子おき」に間引いて出します（格子点そのものの値で、平均ではありません）。統計と画像の色は全格子で計算・描画します。CSV は既定で全格子点です。</p>
   </section>
@@ -238,7 +240,9 @@ async function rishFetch() {
   clearInterval(RPOLL);
   RPOLL = setInterval(async () => {
     const st = await (await api("/api/rish/status")).json();
-    if (st.state === "running") {
+    if (st.state === "running" && st.verifying) {
+      $("rProg").value = 100; $("rInfo").textContent = "検査中…";
+    } else if (st.state === "running") {
       $("rProg").value = st.size ? Math.min(100, st.done_bytes * 100 / st.size) : 0;
       $("rInfo").textContent = `取得中… ${mb(st.done_bytes)}${st.size ? " / " + mb(st.size) : ""}`;
     } else {
@@ -252,6 +256,8 @@ function onSource() {
   const v = $("source").value, od = v === "od", rs = v === "rish";
   $("localBox").classList.toggle("hidden", od || rs); $("odBox").classList.toggle("hidden", !od);
   $("rishBox").classList.toggle("hidden", !rs);
+  $("viewBox").classList.toggle("hidden", rs);
+  setError("");
   if (rs) { if (!$("rDate").value) { const d = new Date(Date.now() - 2 * 86400000); $("rDate").value = d.toISOString().slice(0, 10); } return; }
   CAT = null; $("element").innerHTML = ""; $("vt").innerHTML = "";
   if (od) { if (!$("odModel").options.length) initOd(); else if ($("odCycle").value) loadCatalog(); }

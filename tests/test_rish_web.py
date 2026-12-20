@@ -105,6 +105,15 @@ class TestRishApi(unittest.TestCase):
         s, j = call(self.base, "/api/rish/info" + self.q(name=NAME))
         self.assertTrue(j["downloaded"])                                       # 取得済みと表示される
 
+    def test_受信後の検査中は0に戻らない(self):
+        job = sv.RishJob()
+        job.state = {"state": "running", "name": NAME, "size": 10}
+        (Path(self.tmp.name) / (NAME + ".part")).write_bytes(b"x" * 4)
+        self.assertEqual((job.snapshot()["done_bytes"], job.snapshot()["verifying"]), (4, False))
+        (Path(self.tmp.name) / (NAME + ".part")).rename(Path(self.tmp.name) / NAME)
+        (Path(self.tmp.name) / NAME).write_bytes(b"x" * 10)
+        self.assertEqual((job.snapshot()["done_bytes"], job.snapshot()["verifying"]), (10, True))
+
     def test_無効化(self):
         srv = sv.make_server(port=0, data_dirs=[self.tmp.name], rish_enabled=False)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
