@@ -30,7 +30,7 @@ class TestQuietHours(unittest.TestCase):
     def test_時間帯(self):
         jst = dt.timezone(dt.timedelta(hours=9))
         f = lambda h, m: sv.in_quiet_hours(dt.datetime(2026, 12, 18, h, m, tzinfo=jst))
-        self.assertFalse(f(16, 49)); self.assertTrue(f(16, 50)); self.assertTrue(f(19, 29)); self.assertFalse(f(19, 30))
+        self.assertFalse(f(16, 14)); self.assertTrue(f(16, 15)); self.assertTrue(f(17, 29)); self.assertFalse(f(17, 30))
 
 
 class TestRishApi(unittest.TestCase):
